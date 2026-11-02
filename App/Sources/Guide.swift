@@ -24,6 +24,14 @@ enum Guide {
 
     /// Newest first. Every release adds an entry — never edits an old one.
     static let releases: [Release] = [
+        Release(version: "0.9", date: "2026-11-02",
+                headline: "Mark as unwatched",
+                lines: [
+                    "In the Library every card now has a filled tick on its right. Tap it and the card is unwatched (or unread) again: it leaves the Library and waits on Watch, with its marks and notes kept.",
+                    "A short message says \"Unwatched — back on Watch\" with Undo; Undo puts the card back in the Library with the day you first watched it, not today.",
+                    "The button that used to say \"Back to the list\" — on a card and at the bottom of a card's page — now says \"Mark as unwatched\" (\"Mark as unread\" for an article or page).",
+                    "Ticking a card Watched now says \"Watched\" or \"Read\", whichever it is.",
+                ]),
         Release(version: "0.8", date: "2026-11-02",
                 headline: "A bigger picture on the Mac",
                 lines: [
@@ -115,7 +123,7 @@ enum Guide {
         ("Getting around",
          "Five tabs along the bottom, each with its own colour. Watch (green) is the list of what is waiting. Library (ochre) is what you have watched or read. Topics (purple) gathers things by tag. Find (blue) searches everything. Settings (slate) is your data and this guide. A card you open keeps the colour of the tab you opened it from."),
         ("Library",
-         "Tick Watched or Read and a card moves here, keeping its marks and notes. It is grouped into this week, this month and earlier; With notes shows only the cards you wrote something about. Back to the list returns a card to Watch."),
+         "Tick Watched or Read and a card moves here, keeping its marks and notes. It is grouped into this week, this month and earlier; With notes shows only the cards you wrote something about. The filled tick on the right of each card marks it unwatched (or unread) again: it goes back to Watch, keeping its marks and notes, and Undo puts it back in the Library."),
         ("Topics",
          "Give a card a tag (on its page, or with the tag button on the card) and the tag becomes a topic. A topic shows what is still waiting and what is already in the Library. Linking notes to each other comes in a later version."),
         ("Find",
@@ -151,7 +159,7 @@ enum Guide {
         ("One list on both devices",
          "The list lives in your iCloud Drive, in a folder only this app sees. Each device merges its changes into the file, so nothing one device did is lost because the other was busy. Without iCloud, the list stays on the device."),
         ("Watching and the Library",
-         "When you come back to a video you opened, the card asks whether you finished it — one tap answers. Watched (or Read) moves a card into the Library, where it keeps its marks and notes; Back to the list returns it."),
+         "When you come back to a video you opened, the card asks whether you finished it — one tap answers. Watched (or Read) moves a card into the Library, where it keeps its marks and notes. Mark as unwatched — the filled tick on a Library card, or the button at the bottom of its page — returns it to Watch."),
         ("Pin, Together, Note, Tags",
          "The pin keeps a card at the top. Together marks a video to watch with someone: the Together pill shows them all and copies one link that plays them in order, or a message with the titles. A note is a line in your own words; tags are your own words too, each becoming a filter."),
         ("Plan an evening",

@@ -281,7 +281,7 @@ struct CardView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("wl-tick-\(video.id)")
             } else {
-                QuietButton(identifier: "wl-untick-\(video.id)") { store.setWatched(video, false) } label: { Text("Back to the list") }
+                QuietButton(identifier: "wl-untick-\(video.id)") { store.setWatched(video, false) } label: { Text(video.kind.isTimed ? "Mark as unwatched" : "Mark as unread") }
             }
             QuietButton(identifier: "wl-tag-\(video.id)") {
                 tagsDraft = video.tags.joined(separator: ", "); editingTags = true

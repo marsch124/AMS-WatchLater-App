@@ -417,7 +417,13 @@ final class Store: ObservableObject {
 
     func setWatched(_ v: Video, _ on: Bool) {
         stamp(v.id) { $0.watchedAt = on ? Date() : nil; if on { $0.answeredAt = Date() } }
-        if on { say("Watched", undo: { [weak self] in self?.setWatched(v, false) }) }
+        if on { say(v.doneWord, undo: { [weak self] in self?.setWatched(v, false) }) }
+        else {
+            // Undo puts back the day it was watched, not today.
+            let was = v.watchedAt
+            say(v.kind.isTimed ? "Unwatched — back on Watch" : "Unread — back on Watch",
+                undo: { [weak self] in self?.stamp(v.id) { $0.watchedAt = was } })
+        }
     }
 
     func keep(_ v: Video) { stamp(v.id) { $0.keptAt = Date() }; say("Kept") }

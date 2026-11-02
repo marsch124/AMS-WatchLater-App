@@ -239,6 +239,8 @@ struct ThumbImage: View {
 struct ItemRow<Detail: View>: View {
     let item: Video
     var meta: String? = nil
+    /// Room kept free on the right for a button laid over the row.
+    var trailingRoom: CGFloat = 0
     let open: () -> Void
     @ViewBuilder var detail: Detail
 
@@ -264,6 +266,7 @@ struct ItemRow<Detail: View>: View {
                     Text(meta ?? defaultMeta).font(Type.small).foregroundStyle(Paper.inkSoft).lineLimit(2)
                     detail
                 }
+                .padding(.trailing, trailingRoom)
                 Spacer(minLength: 0)
             }
             .padding(10)
@@ -289,8 +292,28 @@ struct ItemRow<Detail: View>: View {
 }
 
 extension ItemRow where Detail == KnowledgeLine {
-    init(item: Video, meta: String? = nil, open: @escaping () -> Void) {
-        self.init(item: item, meta: meta, open: open, detail: { KnowledgeLine(item: item) })
+    init(item: Video, meta: String? = nil, trailingRoom: CGFloat = 0, open: @escaping () -> Void) {
+        self.init(item: item, meta: meta, trailingRoom: trailingRoom, open: open, detail: { KnowledgeLine(item: item) })
+    }
+}
+
+/// A watched card's filled tick: tap it and the card is unwatched again, back
+/// on Watch (2026-11-02: "I need a way to take away the watched tag").
+struct UntickButton: View {
+    @EnvironmentObject private var store: Store
+    @Environment(\.theme) private var theme
+    let item: Video
+
+    var body: some View {
+        Button { store.setWatched(item, false) } label: {
+            TickMark(size: 15, weight: 2.6).foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(theme.accent))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.kind.isTimed ? "Mark as unwatched" : "Mark as unread")
+        .accessibilityIdentifier("wl-untick-\(item.id)")
+        .help(item.kind.isTimed ? "Mark as unwatched" : "Mark as unread")
     }
 }
 

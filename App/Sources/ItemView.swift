@@ -703,7 +703,7 @@ struct ItemView: View {
                 Text("In the Library since \(Clock.relative(v.watchedAt ?? Date()))")
                     .font(Type.body).foregroundStyle(Paper.inkSoft)
                 QuietButton(identifier: "wl-item-undone") { store.setWatched(v, false) } label: {
-                    Text("Back to the list")
+                    Text(v.kind.isTimed ? "Mark as unwatched" : "Mark as unread")
                 }
             }
         }

@@ -265,4 +265,21 @@ final class WatchLaterUITests: XCTestCase {
         #endif
         XCTAssertTrue(waitFor(app, "wl-mark-text"), "marking is there either way")
     }
+
+    /// Test 10 — a watched card can be marked unwatched again (2026-11-02:
+    /// "I need a way to take away the watched tag"): the button says so, and
+    /// the card goes back from the Library to Watch.
+    func testAWatchedCardCanBeMarkedUnwatched() {
+        let app = launch(seeded: true)
+        tap(app, "wl-tick-seed-seedfour000")
+        XCTAssertTrue(waitForAbsence(app, "wl-open-seed-seedfour000"), "ticked, it leaves Watch")
+        tap(app, "tab-library")
+        XCTAssertTrue(waitFor(app, "wl-untick-seed-seedfour000"), "the watched card offers a way back")
+        XCTAssertEqual(element(app, "wl-untick-seed-seedfour000")?.label, "Mark as unwatched",
+                       "and says plainly what it does")
+        tap(app, "wl-untick-seed-seedfour000")
+        XCTAssertTrue(waitForAbsence(app, "wl-untick-seed-seedfour000"), "unwatched, it leaves the Library")
+        tap(app, "tab-watch")
+        XCTAssertTrue(waitFor(app, "wl-tick-seed-seedfour000"), "and waits on Watch again, unwatched")
+    }
 }

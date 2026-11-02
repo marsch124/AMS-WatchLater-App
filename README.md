@@ -20,6 +20,15 @@ port, no login item, no drop folder, no shortcut.
   and Mac. `testflight.yml` — by hand: tests, then archive + upload for both
   platforms, released to the *Martin* group. See `TESTFLIGHT.md`.
 
+## Watched and unwatched
+
+A card is watched when `watchedAt` is set; it then lives in the Library tab.
+Unwatching clears `watchedAt` (marks, notes, tags stay) and the card is back on
+Watch. Three ways: the filled tick on each Library row (`UntickButton`,
+`wl-untick-<id>`), "Mark as unwatched" on the card (`wl-untick-<id>`) and at the
+foot of the card's page (`wl-item-undone`). The toast's Undo restores the
+original `watchedAt`. UI test 10 covers it.
+
 ## Data
 
 `watchlater.json` — the web app's format plus `modifiedAt` per card. Lives in
