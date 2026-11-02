@@ -137,10 +137,13 @@ struct TabBar: View {
 
 // MARK: - Opening a card from any tab
 
-struct OpenItem: Identifiable, Equatable {
+struct OpenItem: Identifiable, Equatable, Hashable, Codable {
     let id: String
     /// Open the video at this second (a "said at" result in Find).
     var start: Int? = nil
+    /// The tab it was opened from — its colour goes with it (the Mac opens
+    /// the card in its own window, which does not inherit the tab's colour).
+    var tab: String? = nil
 }
 
 /// A card's page opens in the colour of the tab it was opened from.
@@ -149,6 +152,20 @@ struct ItemSheet: ViewModifier {
     @Environment(\.theme) private var theme
     @EnvironmentObject private var store: Store
 
+    #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
+
+    /// On the Mac a card opens in its own window: as big as he makes it, even
+    /// full screen, with the video large and the notes beside it.
+    func body(content: Content) -> some View {
+        content.onChange(of: item) { _, now in
+            guard var o = now else { return }
+            o.tab = (AppTab.allCases.first { $0.theme == theme } ?? .watch).rawValue
+            openWindow(id: "card", value: o)
+            item = nil
+        }
+    }
+    #else
     func body(content: Content) -> some View {
         content.sheet(item: $item) { o in
             ItemStack(first: o)
@@ -157,6 +174,7 @@ struct ItemSheet: ViewModifier {
                 .tint(theme.accent)
         }
     }
+    #endif
 }
 
 /// A card's page — and the cards he walks to from it. Tapping a connected

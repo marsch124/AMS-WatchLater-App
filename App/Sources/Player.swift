@@ -97,6 +97,9 @@ private func makeWebView(videoId: String, start: Int, coordinator: PlayerCoordin
     config.allowsInlineMediaPlayback = true
     #endif
     config.mediaTypesRequiringUserActionForPlayback = []
+    // YouTube's own full-screen button (⤢) — off by default in a web view,
+    // so it did nothing (asked for a bigger picture, 2026-11-02).
+    config.preferences.isElementFullscreenEnabled = true
     let web = WKWebView(frame: .zero, configuration: config)
     #if os(iOS)
     web.scrollView.isScrollEnabled = false

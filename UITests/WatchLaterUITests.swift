@@ -110,6 +110,16 @@ final class WatchLaterUITests: XCTestCase {
 
     private func absent(_ app: XCUIApplication, _ id: String) -> Bool { element(app, id) == nil }
 
+    /// A picture kept in the test results, to look at a screen no one can see
+    /// (the Mac runner's).
+    private func keepPicture(_ name: String) {
+        sleep(1)
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
     private func waitForAbsence(_ app: XCUIApplication, _ id: String, timeout: TimeInterval = 10) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -234,5 +244,25 @@ final class WatchLaterUITests: XCTestCase {
         XCTAssertTrue(tap(app, "wl-set-obsidian", bringing: "wl-obsidian-written"), "the notes are written")
         tap(app, "wl-set-obsidian")
         XCTAssertTrue(waitFor(app, "wl-obsidian-nothing"), "the same list again: nothing new to write")
+    }
+
+    /// Test 9 — a card's page uses the room it has: on the Mac (its own big
+    /// window) the video and the notes go side by side; on the phone, one column.
+    func testACardPageUsesTheRoomItHas() {
+        let app = launch(seeded: true)
+        tap(app, "wl-open-seed-seedfifteen")
+        #if os(macOS)
+        XCTAssertTrue(waitFor(app, "wl-layout-wide"), "the Mac shows the video and the notes side by side")
+        keepPicture("card-window-day")
+        app.terminate()
+        app.launchArguments += ["-AppleInterfaceStyle", "Dark"]
+        app.launch()
+        tap(app, "wl-open-seed-seedfifteen")
+        XCTAssertTrue(waitFor(app, "wl-layout-wide"), "and by night")
+        keepPicture("card-window-night")
+        #else
+        XCTAssertTrue(waitFor(app, "wl-layout-narrow"), "the phone keeps one column")
+        #endif
+        XCTAssertTrue(waitFor(app, "wl-mark-text"), "marking is there either way")
     }
 }

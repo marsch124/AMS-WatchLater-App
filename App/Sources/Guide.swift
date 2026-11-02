@@ -24,6 +24,14 @@ enum Guide {
 
     /// Newest first. Every release adds an entry — never edits an old one.
     static let releases: [Release] = [
+        Release(version: "0.8", date: "2026-11-02",
+                headline: "A bigger picture on the Mac",
+                lines: [
+                    "On the Mac a card now opens in its own window. Make it as big as you like — drag a corner, or the green button for full screen.",
+                    "When the window is wide, the page goes side by side: the video large on the left with Mark a moment and your marks under it, and the title, What was said, Learn, Notes, Connected and Tags in a column on the right. You can watch big and write at the same time.",
+                    "YouTube's own full-screen button (the ⤢ in the player) now works, for when you only want to watch.",
+                    "On the iPhone, and in a narrow window, the page stays one column as before.",
+                ]),
         Release(version: "0.7", date: "2026-09-28",
                 headline: "Your knowledge in Obsidian",
                 lines: [
@@ -126,6 +134,8 @@ enum Guide {
          "On a video's page, Summarise asks Apple Intelligence — on your device, nothing leaves it — for a short summary, the key points and three or four questions, in the language the video speaks. A long video takes a minute or two: it is read in parts, and the page says which part. It needs the video's subtitles (What was said) and a device with Apple Intelligence switched on; if something is missing, the page says what under the button. The summary is kept on the card, so the other device shows it too. It can get things wrong — the subtitles are there to check. Find more on YouTube searches for the same subject."),
         ("Connected",
          "On a card's page, Link to… connects it with another card; the other card shows the link by itself. Writing [[the other card's title]] in the note links too. → is a link from this card, ← one to it, ↔ both ways. Tap a connected card to open it in the same page; the back button returns. The red cross removes a link you made there, and Undo brings it back. Maybe related suggests cards that share a tag, a channel or title words — Link connects them in one tap. A topic's page lists related topics: the number is how many cards they share."),
+        ("A bigger picture",
+         "On the Mac a card opens in its own window; drag a corner or use the green button to make it bigger, up to full screen. From about 960 points wide the page goes side by side: the video and your marks on the left, everything else on the right, so the picture is large while you write. YouTube's ⤢ button in the player shows the video alone, full screen; Escape comes back."),
         ("A card's own page",
          "Tap a card's picture or title. A video plays right on the page (a few videos only play on YouTube; then there is a button for that). Under it you can mark moments, write notes and set tags."),
         ("Marks",

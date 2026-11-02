@@ -41,28 +41,17 @@ struct ItemView: View {
         ZStack {
             TabBackground()
             if let v = item {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        topBar(v)
-                        media(v)
-                        heading(v)
-                        composer(v)
-                        marks(v)
-                        said(v)
-                        learn(v)
-                        notes(v)
-                        connected(v)
-                        tagRow(v)
-                        doneRow(v)
+                GeometryReader { geo in
+                    if geo.size.width >= ItemView.wideFrom {
+                        wide(v, width: geo.size.width)
+                    } else {
+                        narrow(v)
                     }
-                    .padding(20)
-                    .padding(.bottom, 40)
                 }
-                .scrollDismissesKeyboard(.interactively)
             }
         }
         #if os(macOS)
-        .frame(minWidth: 640, idealWidth: 760, minHeight: 640, idealHeight: 860)
+        .frame(minWidth: 640, minHeight: 560)
         #endif
         .onAppear {
             guard let v = item, !bodyLoaded else { return }
@@ -82,6 +71,69 @@ struct ItemView: View {
             store.setBody(itemID, body_)
             player.pause()
         }
+    }
+
+    // MARK: Layouts
+
+    /// From this width the page goes side by side: the video large on the
+    /// left with marking under it, everything else in a column on the right.
+    static let wideFrom: CGFloat = 960
+
+    /// One column — the phone, and a narrow window.
+    private func narrow(_ v: Video) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                topBar(v)
+                media(v)
+                heading(v)
+                composer(v)
+                marks(v)
+                said(v)
+                learn(v)
+                notes(v)
+                connected(v)
+                tagRow(v)
+                doneRow(v)
+            }
+            .padding(20)
+            .padding(.bottom, 40)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .overlay(alignment: .topLeading) { LayoutMarker(id: "wl-layout-narrow") }
+    }
+
+    /// Two columns — a big picture to watch, the notes beside it (2026-11-02:
+    /// "I still want the area to make notes, but the picture much larger").
+    private func wide(_ v: Video, width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            topBar(v).padding(.horizontal, 20).padding(.top, 20)
+            HStack(alignment: .top, spacing: 22) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        media(v)
+                        composer(v)
+                        marks(v)
+                    }
+                    .padding(.leading, 20)
+                    .padding(.bottom, 30)
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        heading(v)
+                        said(v)
+                        learn(v)
+                        notes(v)
+                        connected(v)
+                        tagRow(v)
+                        doneRow(v)
+                    }
+                    .padding(.trailing, 20)
+                    .padding(.bottom, 40)
+                }
+                .frame(width: min(440, max(340, width * 0.32)))
+            }
+        }
+        .overlay(alignment: .topLeading) { LayoutMarker(id: "wl-layout-wide") }
     }
 
     // MARK: Top
@@ -666,5 +718,18 @@ struct ItemView: View {
         guard let d = try? Data(contentsOf: url), let u = UIImage(data: d) else { return nil }
         return Image(uiImage: u)
         #endif
+    }
+}
+
+/// An invisible dot that tells a UI test which layout the page chose. (An
+/// identifier on the layout itself would hide the identifiers inside it.)
+private struct LayoutMarker: View {
+    let id: String
+    var body: some View {
+        Color.clear.frame(width: 1, height: 1)
+            .accessibilityElement()
+            .accessibilityLabel(" ")
+            .accessibilityIdentifier(id)
+            .allowsHitTesting(false)
     }
 }

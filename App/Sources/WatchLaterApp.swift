@@ -15,6 +15,21 @@ struct WatchLaterApp: App {
         #if os(macOS)
         .defaultSize(width: 980, height: 760)
         #endif
+
+        #if os(macOS)
+        // A card's own window. Wide enough for the video and the notes side
+        // by side; make it bigger, or full screen, for a bigger picture.
+        WindowGroup("Card", id: "card", for: OpenItem.self) { $o in
+            if let o {
+                let theme = (AppTab(rawValue: o.tab ?? "") ?? .watch).theme
+                ItemStack(first: o)
+                    .environmentObject(store)
+                    .environment(\.theme, theme)
+                    .tint(theme.accent)
+            }
+        }
+        .defaultSize(width: 1280, height: 820)
+        #endif
     }
 
     private var root: some View {

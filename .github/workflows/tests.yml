@@ -107,9 +107,13 @@ jobs:
             DEVELOPMENT_TEAM="" \
             PROVISIONING_PROFILE_SPECIFIER=""
 
-      - name: Keep the results when it goes red
-        if: failure()
+      # Kept every time, not only when red: test 9 photographs the Mac's card
+      # window (day and night), the only way to look at it without taking
+      # over his screen.
+      - name: Keep the results
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: TestResults-Mac
           path: TestResults-Mac.xcresult
+          retention-days: 7
