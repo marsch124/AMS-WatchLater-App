@@ -41,6 +41,17 @@ final class InOutTests: XCTestCase {
         XCTAssertTrue(t.contains("## Connected\n\n- [[Cold water]]"), "the way back is written too")
     }
 
+    /// 0.9.1 — a title with [brackets] showed in Obsidian's heading as if it
+    /// were a link ("OpenAI:s AI-agenter hackade sig ut [Hugging Face-incidenten
+    /// förklarad]", 4 Nov 2026). The heading escapes them; the title field keeps them.
+    func testBracketsInATitleDoNotLookLikeALink() {
+        let a = card("a", "OpenAI:s agenter [Hugging Face förklarad]")
+        let lib = Library(items: [a])
+        let t = ObsidianExport.note(for: a, in: lib, names: ObsidianExport.names(lib)).text
+        XCTAssertTrue(t.contains("\n# OpenAI:s agenter \\[Hugging Face förklarad\\]\n"), t)
+        XCTAssertTrue(t.contains("title: \"OpenAI:s agenter [Hugging Face förklarad]\""), t)
+    }
+
     func testAllMakesTopicsAndAnIndex() {
         var a = card("a", "One"); a.tags = ["Sleep"]; a.watchedAt = Date()
         let paths = ObsidianExport.all(Library(items: [a, card("b", "Two")])).map(\.path)

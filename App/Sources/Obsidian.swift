@@ -18,6 +18,9 @@ enum ObsidianShelf {
         var written = 0
         var unchanged = 0
         var keptHis: [String] = []
+        /// Whether the export touched the vault's folder at all (notes or its own
+        /// bookkeeping file). "Nothing new" must leave it still, or iCloud syncs for nothing.
+        var touched = false
         var line: String {
             var parts: [String] = []
             parts.append(written == 0 ? "Nothing new to write" : "\(written) note\(written == 1 ? "" : "s") written")
@@ -85,6 +88,7 @@ enum ObsidianShelf {
 
         let manifestURL = folder.appendingPathComponent(manifestName)
         var manifest = (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: manifestURL))) ?? [:]
+        let manifestBefore = manifest
 
         var notes = ObsidianExport.all(library)
         if let card {
@@ -116,7 +120,11 @@ enum ObsidianShelf {
                 report.written += 1
             }
         }
-        if let data = try? JSONEncoder().encode(manifest) { try? data.write(to: manifestURL, options: .atomic) }
+        report.touched = report.written > 0
+        if manifest != manifestBefore, let data = try? JSONEncoder().encode(manifest) {
+            try? data.write(to: manifestURL, options: .atomic)
+            report.touched = true
+        }
         return report
     }
 }

@@ -244,6 +244,8 @@ final class WatchLaterUITests: XCTestCase {
         XCTAssertTrue(tap(app, "wl-set-obsidian", bringing: "wl-obsidian-written"), "the notes are written")
         tap(app, "wl-set-obsidian")
         XCTAssertTrue(waitFor(app, "wl-obsidian-nothing"), "the same list again: nothing new to write")
+        XCTAssertEqual(app.descendants(matching: .any)["wl-obsidian-nothing"].value as? String, "vault still",
+                       "nothing new: not even the bookkeeping file is rewritten (0.9.1)")
     }
 
     /// Test 9 — a card's page uses the room it has: on the Mac (its own big

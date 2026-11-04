@@ -539,6 +539,7 @@ struct SettingsTab: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(r.line).font(Type.body).foregroundStyle(Paper.accentInk)
                         .accessibilityIdentifier(r.written > 0 ? "wl-obsidian-written" : "wl-obsidian-nothing")
+                        .accessibilityValue(r.touched ? "vault touched" : "vault still")
                     if !r.keptHis.isEmpty {
                         Text("Changed in Obsidian, so not replaced: " + r.keptHis.prefix(5).joined(separator: ", ")
                              + (r.keptHis.count > 5 ? " …" : ""))

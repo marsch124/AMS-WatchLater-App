@@ -38,6 +38,26 @@ a tombstone kept 30 days so the other device hears about it. A dated safety
 copy is written once a day beside the file and never replaced by a smaller one.
 Thumbnails are per-device, in Caches.
 
+## Obsidian export
+
+Settings › Obsidian vault picks a folder once per device (security-scoped
+bookmark on the Mac). Export writes `<vault>/WatchLater/`: one note per card
+(`ObsidianExport.note`: YAML front matter with the title as written, then a
+`# heading`, link, topic links, note, summary, key points, questions, marks as
+timed YouTube links, his notes with `[[Title]]` re-pointed to file names, and
+Connected), one note per topic in `Topics/`, and the index `WatchLater.md`.
+File names drop `/ \ : * ? " < > | # ^ [ ]`; macOS stores them decomposed (NFD)
+while links are written composed (NFC) — Obsidian resolves both (checked
+4 Nov 2026 with Swedish titles). Headings escape `[` and `]` (0.9.1) so a title
+with brackets does not look like a link.
+
+`.watchlater-export.json` holds a fingerprint of each note as last written.
+`plan()`: same text → leave; on disk equals the last written → update; anything
+else (his edit, or a note not written by the app) → keep his. Nothing is ever
+deleted. The manifest is saved only when it changed (0.9.1), so an export with
+nothing new leaves the folder untouched; the report line carries the
+accessibility value "vault still" / "vault touched" (UI test 8).
+
 ## Doors for a link
 
 - iPhone: the share extension writes straight into the iCloud file (bare card;

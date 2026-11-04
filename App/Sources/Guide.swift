@@ -24,6 +24,14 @@ enum Guide {
 
     /// Newest first. Every release adds an entry — never edits an old one.
     static let releases: [Release] = [
+        Release(version: "0.9.1", date: "2026-11-04",
+                headline: "Tidier notes in Obsidian",
+                lines: [
+                    "A title with square brackets — like \"OpenAI:s AI-agenter hackade sig ut [Hugging Face-incidenten förklarad]\" — used to show in the note's heading in Obsidian as if part of it were a link. The heading now shows the brackets as plain text. The title at the top of the note keeps them as they are.",
+                    "The next time you export, the notes whose heading had brackets are updated once. A note you have changed in Obsidian is still left as it is.",
+                    "Exporting again when nothing has changed now leaves the WatchLater folder in your vault completely still. Before, it rewrote a small bookkeeping file every time, so iCloud synced for nothing.",
+                    "Checked on the Mac on 4 Nov: choosing the vault, exporting 43 notes, quitting and reopening (the vault was remembered), exporting again (\"Nothing new to write\"), and links to Swedish titles with å, ä and ö opening in Obsidian.",
+                ]),
         Release(version: "0.9", date: "2026-11-02",
                 headline: "Mark as unwatched",
                 lines: [
@@ -133,7 +141,7 @@ enum Guide {
         ("What was said",
          "YouTube only gives subtitles to its own player, so the app plays each video once in a tiny, silent, invisible player with subtitles on and keeps the text. It does this by itself, one video at a time, while the app is open — the list does not change. Videos without subtitles are tried again after a week. The text is kept beside your list in iCloud, so the other device has it too. Settings › What was said shows how many videos have it; tap it to look again now."),
         ("Obsidian",
-         "Settings › Obsidian vault: choose the vault folder once on each device (the Mac and the iPhone each remember their own). Export to Obsidian writes a folder called WatchLater in it: a note per card — link, channel, dates and tags at the top, then the summary, key points, questions, marks (each a link to that second in the video), your notes and the connected cards — plus a note per topic and an index called WatchLater. Export again whenever you like: only what changed is written. A note you have changed in Obsidian is left as it is, and the app never deletes anything. Send to Obsidian on a card's page sends just that card."),
+         "Settings › Obsidian vault: choose the vault folder once on each device (the Mac and the iPhone each remember their own). Export to Obsidian writes a folder called WatchLater in it: a note per card — link, channel, dates and tags at the top, then the summary, key points, questions, marks (each a link to that second in the video), your notes and the connected cards — plus a note per topic and an index called WatchLater. Export again whenever you like: only what changed is written, and when nothing changed the folder is not touched at all. Titles with [brackets] show plainly in the note's heading. A note you have changed in Obsidian is left as it is, and the app never deletes anything. Send to Obsidian on a card's page sends just that card."),
         ("Spreadsheet and files",
          "Spreadsheet writes every card as a CSV file that Numbers and Excel open. Back up now writes the whole list as watchlater.json, and Import watchlater.json reads one back — a backup, or the old app's file. Add links from a file adds every link in a text or CSV file, the same as pasting them into Add."),
         ("Look again",

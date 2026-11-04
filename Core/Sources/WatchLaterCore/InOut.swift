@@ -49,6 +49,11 @@ public enum ObsidianExport {
         f.timeZone = .current; f.dateFormat = "yyyy-MM-dd"; return f
     }()
 
+    /// [brackets] in a heading looked like a link in Obsidian; escaped, they show plainly.
+    static func heading(_ s: String) -> String {
+        s.replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
+    }
+
     private static func yaml(_ s: String) -> String {
         "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
@@ -86,7 +91,7 @@ public enum ObsidianExport {
         y.append("source: AMS WatchLater")
         y.append("---")
 
-        var b: [String] = ["", "# \(v.title.isEmpty ? v.url : v.title)", ""]
+        var b: [String] = ["", "# \(heading(v.title.isEmpty ? v.url : v.title))", ""]
         var line = "[\(openWord(v))](\(v.url))"
         if !v.tags.isEmpty {
             line += " · " + v.tags.map { "[[\(topicPath($0))|\($0)]]" }.joined(separator: " · ")
@@ -138,7 +143,7 @@ public enum ObsidianExport {
         var notes = library.live.map { note(for: $0, in: library, names: names) }
         let topics = Topics.all(library)
         for t in topics {
-            var b = ["---", "tags: [watchlater, watchlater-topic]", "source: AMS WatchLater", "---", "", "# \(t.name)", "", t.summary, ""]
+            var b = ["---", "tags: [watchlater, watchlater-topic]", "source: AMS WatchLater", "---", "", "# \(heading(t.name))", "", t.summary, ""]
             let waiting = t.items.filter(\.isOpen), done = t.items.filter { !$0.isOpen }
             if !waiting.isEmpty { b += ["## Waiting", ""] + waiting.compactMap { names[$0.id].map { "- [[\($0)]]" } } + [""] }
             if !done.isEmpty { b += ["## In the Library", ""] + done.compactMap { names[$0.id].map { "- [[\($0)]]" } } + [""] }
