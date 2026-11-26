@@ -1,0 +1,817 @@
+<meta charset="utf-8">
+<title>Watch Later Tour</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Watch Later Tour: chapter rail on the left, coach card + a pretend iPhone on the right. Same engine as the other AMS tours.
+   Based on AMS Watch Later 0.9.1. Update this tour in the release that changes a taught screen. */
+:root {
+  --bg: #F4F6F7; --panel: #FFFFFF; --fg: #16232A; --muted: #5F7078; --line: #E2E8EA;
+  --accent: #4F46E5; --accent-soft: #E9E8FB; --good: #15803D; --good-soft: #E3F4E8; --warn: #C2410C;
+  --shadow: 0 18px 40px rgba(22,35,42,.2);
+  --pbg:#F4F6F7; --pcard:#FFFFFF; --pink:#16232A; --pmuted:#5F7078; --pline:#E2E8EA; --pfield:rgba(120,120,128,.14);
+  --ind:#4F46E5; --gt:#4F46E5; --band:#1E1B4B; --bz:#FF8C1A; --bz-ink:#4A2300; --bzt:#C2410C;
+  --plum:#9C3D8C; --plumt:#9C3D8C; --navy:#2A5194; --grn:#30D158; --grn-ink:#0B3A17; --sess:#15803D;
+  --yel:#FFD60A; --yel-ink:#3D3000; --wut:#A16207; --gold:#B7791F; --acc:#2F6FE0; --red:#DC3D43; --blue:#0A84FF; --pink2:#FF6FA8; --pink2-ink:#5A0F2E;
+  --f-display: "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
+  --f-body: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --f-phone: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg:#0E1416; --panel:#161F22; --fg:#E7EDEE; --muted:#94A6AC; --line:#26343A;
+  --accent:#9D97FF; --accent-soft:#23214A; --good:#86EFAC; --good-soft:#15301F; --warn:#FDBA74;
+  --shadow: 0 18px 40px rgba(0,0,0,.55);
+  --pbg:#0E1416; --pcard:#161F22; --pink:#E7EDEE; --pmuted:#94A6AC; --pline:#26343A; --pfield:rgba(120,120,128,.3);
+  --gt:#9D97FF; --bzt:#FDBA74; --plumt:#E29BD6; --sess:#86EFAC; --wut:#FCD34D; --gold:#F6C453;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg:#0E1416; --panel:#161F22; --fg:#E7EDEE; --muted:#94A6AC; --line:#26343A;
+  --accent:#9D97FF; --accent-soft:#23214A; --good:#86EFAC; --good-soft:#15301F; --warn:#FDBA74;
+  --shadow: 0 18px 40px rgba(0,0,0,.55);
+  --pbg:#0E1416; --pcard:#161F22; --pink:#E7EDEE; --pmuted:#94A6AC; --pline:#26343A; --pfield:rgba(120,120,128,.3);
+  --gt:#9D97FF; --bzt:#FDBA74; --plumt:#E29BD6; --sess:#86EFAC; --wut:#FCD34D; --gold:#F6C453;
+  color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.45; margin: 0 }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; grid-template-columns: 230px minmax(0,1fr); gap: 22px; }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none }
+svg.g { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none }
+
+/* Rail */
+.rail { display: flex; flex-direction: column; gap: 4px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); align-self: start; }
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.brand h1 { font-family: var(--f-display); font-size: 19px; line-height: 1.1; margin: 0; text-wrap: balance }
+.brand small { color: var(--muted); font-size: 12px }
+.logo { width: 40px; height: 40px; border-radius: 10px; background: #4F46E5; color: #fff; display: grid; place-items: center; flex: none }
+.chap { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.chap:hover { background: var(--accent-soft) }
+.chap:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.chap .n { color: var(--muted); font-size: 12px; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap }
+.chap.cur { background: var(--accent-soft); color: var(--accent); font-weight: 600 }
+.chap.done .n { color: var(--good) }
+.bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 10px 2px 2px }
+.bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .4s }
+.railnote { color: var(--muted); font-size: 12px; margin: 4px 2px }
+
+/* Coach */
+.main { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; min-width: 0; align-content: start }
+.topnote { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 13.5px }
+.coach { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 16px; align-items: center; }
+.coach .eyebrow { grid-column: 1 / -1; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); font-weight: 600; display: flex; gap: 8px; align-items: center }
+.coach .eyebrow .kind { color: var(--muted); font-weight: 500 }
+.coach h2 { font-family: var(--f-display); font-size: 23px; line-height: 1.2; margin: 0; text-wrap: balance }
+.coach p { margin: 4px 0 0; color: var(--fg); max-width: 62ch }
+.coach .btns { display: flex; gap: 8px; align-items: center }
+.btn { font: inherit; font-weight: 600; border-radius: 9px; padding: 8px 16px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer }
+.btn.main-b { background: #4F46E5; border-color: #4F46E5; color: #fff }
+.btn.main-b:disabled { opacity: .45; cursor: default }
+.btn.ghost { border-color: transparent; color: var(--muted) }
+.answers { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px }
+.ans { font: inherit; padding: 8px 14px; border-radius: 9px; border: 1.5px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; text-align: left }
+.ans:hover { border-color: var(--accent) }
+.ans.right { border-color: var(--good); background: var(--good-soft); color: var(--good); font-weight: 600 }
+.ans.wrong { border-color: var(--warn); color: var(--warn); text-decoration: line-through }
+.feedback { grid-column: 1 / -1; font-weight: 600; color: var(--good); min-height: 1.4em; margin: 0 }
+.feedback.no { color: var(--warn) }
+
+/* Stage = pretend iPhone, 390 x 760, scaled to fit */
+.stagebox { position: relative; width: min(100%, 390px); aspect-ratio: 390 / 760; border-radius: 40px; overflow: hidden; box-shadow: 0 0 0 6px #1f1f23, var(--shadow); justify-self: center; background: var(--pbg) }
+.stage { position: absolute; left: 0; top: 0; width: 390px; height: 760px; transform-origin: 0 0; font-family: var(--f-phone); font-size: 15px; line-height: 1.3; color: var(--pink); background: var(--pbg); overflow: hidden; -webkit-user-select: none; user-select: none }
+:where(.stage button) { font: inherit; color: inherit }
+:where(.stage input) { font: inherit; color: var(--pink); -webkit-user-select: text; user-select: text }
+.sbar { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 30px 6px 34px; font-weight: 600; font-size: 15px; z-index: 40; pointer-events: none; background: linear-gradient(var(--pbg) 70%, transparent) }
+.sbar .bat { width: 25px; height: 12px; border: 1.5px solid var(--pink); border-radius: 4px; position: relative; opacity: .8 }
+.sbar .bat::after { content: ""; position: absolute; left: 1.5px; top: 1.5px; bottom: 1.5px; width: 70%; background: var(--pink); border-radius: 2px }
+.scr { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; padding: 46px 16px 84px; scrollbar-width: none }
+.scr::-webkit-scrollbar { display: none }
+.sp { flex: 1 }
+.tr { color: var(--gt) }
+
+
+/* ---- Watch Later pretend iPhone (prefix wl-). Colours from the app's Theme.swift and colour sets. ---- */
+:root { --wl-bg:#F4F0EA; --wl-card:#FFFFFF; --wl-ink:#22201D; --wl-soft:#6B675F; --wl-line:#DFDCD2; --wl-shade:#EEEBE3; --wl-amber:#9A6B12; --wl-amberS:#F7ECD7; --wl-pair:#895A8F; --wl-pairS:#F0E6F3; --wl-dan:#B8342D; --wl-on:#FFFFFF }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --wl-bg:#1B1A17; --wl-card:#23221F; --wl-ink:#EDEBE3; --wl-soft:#9F9B91; --wl-line:#38352E; --wl-shade:#2B2925; --wl-amber:#D7AC5C; --wl-amberS:#332C1F; --wl-pair:#C69BCD; --wl-pairS:#332738; --wl-dan:#E86B60; --wl-on:#121C18 } }
+:root[data-theme="dark"] { --wl-bg:#1B1A17; --wl-card:#23221F; --wl-ink:#EDEBE3; --wl-soft:#9F9B91; --wl-line:#38352E; --wl-shade:#2B2925; --wl-amber:#D7AC5C; --wl-amberS:#332C1F; --wl-pair:#C69BCD; --wl-pairS:#332738; --wl-dan:#E86B60; --wl-on:#121C18 }
+.wl-t-watch { --ac:#1d7a5f; --sf:#e2efe9; --ik:#12523f }
+.wl-t-library { --ac:#9a6b12; --sf:#f7edd8; --ik:#6e4b08 }
+.wl-t-topics { --ac:#8a5a8f; --sf:#f1e6f3; --ik:#623d66 }
+.wl-t-find { --ac:#1f6f99; --sf:#e1eef6; --ik:#154f6e }
+.wl-t-settings { --ac:#56607a; --sf:#e8eaf0; --ik:#3c4458 }
+@media (prefers-color-scheme: dark) {
+:root:not([data-theme="light"]) .wl-s, :root:not([data-theme="light"]) .wl-s * { }
+  :root:not([data-theme="light"]) .wl-t-watch { --ac:#5cc0a0; --sf:#22332d; --ik:#8ad9bd }
+  :root:not([data-theme="light"]) .wl-t-library { --ac:#d8ad5c; --sf:#332d1f; --ik:#e8c47f }
+  :root:not([data-theme="light"]) .wl-t-topics { --ac:#c79bcd; --sf:#332738; --ik:#dcb8e0 }
+  :root:not([data-theme="light"]) .wl-t-find { --ac:#6cb6e0; --sf:#1d2d38; --ik:#9fd0ec }
+  :root:not([data-theme="light"]) .wl-t-settings { --ac:#a4acc4; --sf:#2a2d36; --ik:#c6cbdb }
+}
+:root[data-theme="dark"] .wl-t-watch { --ac:#5cc0a0; --sf:#22332d; --ik:#8ad9bd }
+:root[data-theme="dark"] .wl-t-library { --ac:#d8ad5c; --sf:#332d1f; --ik:#e8c47f }
+:root[data-theme="dark"] .wl-t-topics { --ac:#c79bcd; --sf:#332738; --ik:#dcb8e0 }
+:root[data-theme="dark"] .wl-t-find { --ac:#6cb6e0; --sf:#1d2d38; --ik:#9fd0ec }
+:root[data-theme="dark"] .wl-t-settings { --ac:#a4acc4; --sf:#2a2d36; --ik:#c6cbdb }
+.wl-s { position: absolute; inset: 0; background: var(--wl-bg); color: var(--wl-ink) }
+.wl-s button { color: inherit }
+.wl-ttl { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 10px }
+.wl-ttl h1 { margin: 0; font-size: 28px; font-weight: 700; font-family: ui-rounded, "SF Pro Rounded", var(--f-phone); color: var(--ik) }
+.wl-ttl span { font-size: 15px; color: var(--ik) }
+.wl-flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px }
+.wl-flow .wl-lab { font-size: 15px; color: var(--wl-soft) }
+.wl-pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--wl-line); background: var(--wl-card); color: var(--wl-ink); border-radius: 20px; padding: 7px 13px; font-size: 15px; font-weight: 500; cursor: pointer }
+.wl-pill.on { background: var(--sf); border-color: var(--ac); color: var(--ik); font-weight: 600 }
+.wl-pill.pr.on { background: var(--wl-pairS); border-color: var(--wl-pair); color: var(--wl-pair) }
+.wl-pill i { font-style: normal; font-size: 13px; opacity: .75; font-variant-numeric: tabular-nums }
+.wl-pill svg { width: 14px; height: 14px }
+.wl-dash { border-style: dashed; border-color: var(--ac); color: var(--ik); background: none }
+.wl-card { background: var(--wl-card); border: 1px solid var(--wl-line); border-radius: 14px; overflow: hidden; margin-bottom: 12px; position: relative }
+.wl-card.pin { border: 2px solid var(--ac) }
+.wl-card.old { border: 2px solid var(--wl-amber) }
+.wl-pic { position: relative; height: 150px; background: var(--wl-shade); display: grid; place-items: center; color: var(--wl-soft); width: 100%; border: 0; padding: 0; cursor: pointer }
+.wl-pic svg.big { width: 44px; height: 44px; opacity: .55 }
+.wl-len { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.75); color: #fff; font: 600 14px ui-monospace, Menlo, monospace; border-radius: 6px; padding: 3px 7px; border: 0; cursor: pointer }
+.wl-len.how { background: var(--wl-amber); color: var(--wl-on); font-family: var(--f-phone) }
+.wl-cn { position: absolute; width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255,255,255,.92); color: #22201D; display: grid; place-items: center; cursor: pointer; z-index: 3 }
+.wl-cn svg { width: 15px; height: 15px }
+.wl-cn.on { background: var(--ac); color: var(--wl-on) }
+.wl-cn.pr.on { background: var(--wl-pair) }
+.wl-cn.tl { left: 8px; top: 8px } .wl-cn.tr { right: 8px; top: 8px } .wl-cn.bl { left: 8px; bottom: 8px }
+.wl-short { position: absolute; left: 44px; top: 10px; background: var(--wl-pair); color: var(--wl-on); font-size: 15px; font-weight: 700; border-radius: 5px; padding: 1px 6px }
+.wl-bd { padding: 12px }
+.wl-bd > * + * { margin-top: 6px }
+.wl-ct { display: block; text-align: left; border: 0; background: none; padding: 0; font-size: 16px; font-weight: 600; line-height: 1.25; cursor: pointer; color: var(--wl-ink) }
+.wl-sm { font-size: 15px; color: var(--wl-soft) }
+.wl-ch { border: 0; background: none; padding: 0; font-size: 15px; color: var(--wl-soft); cursor: pointer; text-align: left }
+.wl-gone { font-size: 15px; font-weight: 700; color: var(--wl-dan); margin-left: 8px }
+.wl-note { display: flex; gap: 6px; align-items: flex-start; border: 0; background: none; padding: 0; text-align: left; font-size: 15px; cursor: pointer }
+.wl-note svg { width: 15px; height: 15px; color: var(--wl-soft); margin-top: 3px; flex: none }
+.wl-note.e { color: var(--wl-soft) }
+.wl-tags { display: flex; flex-wrap: wrap; gap: 6px }
+.wl-tag { border: 0; border-radius: 12px; background: var(--sf); color: var(--ik); font-size: 15px; padding: 3px 9px; cursor: pointer }
+.wl-know { display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--ik); border: 0; background: none; padding: 0; cursor: pointer }
+.wl-know svg { width: 15px; height: 15px; color: var(--ac) }
+.wl-ask { display: flex; align-items: center; gap: 8px; background: var(--sf); border-radius: 10px; padding: 10px; font-size: 15px }
+.wl-ask.am { background: var(--wl-amberS); color: var(--wl-amber) }
+.wl-ask .wl-sp { flex: 1 }
+.wl-go { border: 0; border-radius: 10px; background: var(--ac); color: var(--wl-on); font-size: 15px; font-weight: 600; padding: 8px 14px; cursor: pointer }
+.wl-go.am { background: var(--wl-amber) }
+.wl-q { border: 1px solid var(--wl-line); border-radius: 10px; background: var(--wl-card); font-size: 15px; font-weight: 500; padding: 7px 13px; cursor: pointer; color: var(--wl-ink) }
+.wl-acts { display: flex; align-items: center; gap: 8px; padding-top: 4px }
+.wl-acts .wl-sp { flex: 1 }
+.wl-watched { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 20px; background: var(--sf); color: var(--ik); font-size: 15px; font-weight: 500; padding: 8px 12px; cursor: pointer }
+.wl-watched svg { width: 15px; height: 15px }
+.wl-ib { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--wl-line); background: none; display: grid; place-items: center; cursor: pointer; color: var(--wl-ink) }
+.wl-ib svg { width: 16px; height: 16px }
+.wl-ib.red { color: var(--wl-dan) }
+.wl-add { position: absolute; left: 16px; bottom: 76px; z-index: 35; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 26px; background: var(--ac); color: var(--wl-on); font-size: 17px; font-weight: 600; padding: 13px 22px; cursor: pointer }
+.wl-add svg { width: 20px; height: 20px }
+.wl-bar { background: var(--wl-card); border: 1.5px solid var(--ac); border-radius: 14px; padding: 12px; margin-bottom: 12px }
+.wl-bar.pr { border-color: var(--wl-pair) }
+.wl-bar p { margin: 0 0 8px; font-size: 15px }
+.wl-row2 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.wl-empty { text-align: center; padding: 50px 0; color: var(--wl-soft) }
+.wl-empty b { display: block; font-size: 20px; color: var(--ik); margin: 8px 0 4px }
+.wl-tabs { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: var(--wl-card); border-top: 1px solid var(--wl-line); display: flex; z-index: 40 }
+.wl-tabs button { flex: 1; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 0; font-size: 12px; font-weight: 600; color: var(--wl-soft); cursor: pointer; position: relative }
+.wl-tabs button svg { width: 26px; height: 26px; color: var(--ac); opacity: .55 }
+.wl-tabs button.on { color: var(--ac); font-weight: 700 }
+.wl-tabs button.on svg { opacity: 1 }
+.wl-tabs button.on::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 3px; border-radius: 2px; background: var(--ac) }
+.wl-tabs .wl-bdg { position: absolute; top: 3px; left: 54%; background: var(--ac); color: var(--wl-on); font-size: 12px; font-weight: 700; border-radius: 9px; min-width: 18px; height: 18px; display: grid; place-items: center; padding: 0 5px }
+.wl-hd { font-size: 15px; font-weight: 700; color: var(--ik); margin: 12px 0 6px }
+.wl-row { display: flex; gap: 10px; width: 100%; border: 1px solid var(--wl-line); background: var(--wl-card); border-radius: 14px; padding: 10px; margin-bottom: 10px; text-align: left; cursor: pointer; position: relative; color: var(--wl-ink) }
+.wl-th { width: 100px; height: 56px; border-radius: 8px; background: var(--wl-shade); flex: none; position: relative; display: grid; place-items: center; color: var(--wl-soft) }
+.wl-th svg { width: 22px; height: 22px; opacity: .55 }
+.wl-th b { position: absolute; right: 3px; bottom: 3px; background: rgba(0,0,0,.78); color: #fff; font: 600 12px ui-monospace, Menlo, monospace; border-radius: 4px; padding: 0 4px }
+.wl-row .wl-t { font-size: 15.5px; font-weight: 600; line-height: 1.2 }
+.wl-row .wl-mt { font-size: 14px; color: var(--wl-soft); margin-top: 2px }
+.wl-ut { position: absolute; right: 8px; top: 8px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--ac); color: #fff; display: grid; place-items: center; cursor: pointer; z-index: 3 }
+.wl-ut svg { width: 15px; height: 15px; stroke-width: 2.6 }
+.wl-look { display: flex; align-items: center; gap: 14px; background: var(--wl-card); border: 1px solid var(--wl-line); border-radius: 14px; padding: 14px; margin-bottom: 12px }
+.wl-look b { display: block; font-size: 18px; color: var(--ik); font-family: ui-rounded, var(--f-phone) }
+.wl-look small { color: var(--wl-soft); font-size: 15px }
+.wl-look .wl-go { margin-left: auto }
+.wl-topic { display: flex; align-items: center; gap: 14px; width: 100%; border: 1px solid var(--wl-line); background: var(--wl-card); border-radius: 14px; padding: 12px; margin-bottom: 10px; cursor: pointer; text-align: left }
+.wl-q4 { display: grid; grid-template-columns: 38px 38px; gap: 3px; border-radius: 10px; overflow: hidden; flex: none }
+.wl-q4 i { width: 38px; height: 38px; background: var(--sf); display: block }
+.wl-q4 i.p { background: var(--wl-shade) }
+.wl-topic b { display: block; font: 700 19px ui-rounded, var(--f-phone); color: var(--ik) }
+.wl-topic small { display: block; color: var(--wl-soft); font-size: 15px }
+.wl-topic em { font-style: normal; color: var(--ac); font-size: 15px }
+.wl-search { display: flex; align-items: center; gap: 10px; background: var(--wl-card); border: 1.5px solid var(--ac); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px }
+.wl-search svg { width: 22px; height: 22px; color: var(--ac); flex: none }
+.wl-search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 17px; color: var(--wl-ink) }
+.wl-hit { display: block; width: 100%; border: 1px solid var(--wl-line); background: var(--wl-card); border-radius: 14px; padding: 10px; margin-bottom: 10px; text-align: left; cursor: pointer }
+.wl-hit .wl-t { font-size: 16px; font-weight: 600 }
+.wl-hit .wl-w { font-size: 15px; color: var(--wl-soft); margin-top: 3px }
+.wl-hit .wl-w b { color: var(--ac); font-weight: 600; margin-right: 6px }
+.wl-sheet { position: absolute; left: 0; right: 0; bottom: 0; top: 56px; background: var(--wl-bg); border-radius: 18px 18px 0 0; z-index: 60; box-shadow: 0 -8px 30px rgba(0,0,0,.35); overflow: hidden }
+.wl-sheet.item { top: 0; border-radius: 0 }
+.wl-sheet .scr { padding-top: 22px; padding-bottom: 40px }
+.wl-sh { display: flex; align-items: center; margin-bottom: 8px }
+.wl-sh b { flex: 1; font-size: 20px; font-family: ui-rounded, var(--f-phone); color: var(--ik) }
+.wl-x { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--wl-line); background: var(--wl-card); display: grid; place-items: center; cursor: pointer; flex: none }
+.wl-x svg { width: 18px; height: 18px }
+.wl-kind { font-size: 15px; font-weight: 700; letter-spacing: .08em; color: var(--ac); flex: 1 }
+.wl-vid { position: relative; background: #111; border-radius: 12px; height: 200px; display: grid; place-items: center; color: #fff; margin-bottom: 14px }
+.wl-vid svg { width: 48px; height: 48px }
+.wl-vid span { position: absolute; left: 10px; bottom: 8px; font: 600 14px ui-monospace, Menlo, monospace }
+.wl-h2 { font-size: 21px; font-weight: 700; line-height: 1.2; margin: 0 0 4px }
+.wl-sec { font-size: 17px; font-weight: 700; color: var(--ik); margin: 0 0 8px }
+.wl-box { background: var(--wl-card); border: 1px solid var(--wl-line); border-radius: 12px; padding: 12px; margin-bottom: 14px }
+.wl-ln { display: flex; gap: 8px; margin-bottom: 8px }
+.wl-ln input { border: 1px solid var(--wl-line); background: var(--wl-card); border-radius: 10px; padding: 10px; font-size: 15px; outline: none; color: var(--wl-ink); min-width: 0 }
+.wl-ln input.tm { width: 76px; font: 600 15px ui-monospace, Menlo, monospace }
+.wl-ln input.tx { flex: 1 }
+.wl-mark { display: flex; align-items: flex-start; gap: 10px; background: var(--wl-card); border: 1px solid var(--wl-line); border-radius: 12px; padding: 10px; margin-bottom: 8px }
+.wl-mark .wl-tm { display: inline-flex; align-items: center; gap: 5px; border: 0; background: var(--sf); color: var(--ik); font: 600 15px ui-monospace, Menlo, monospace; border-radius: 20px; padding: 6px 9px; cursor: pointer }
+.wl-mark .wl-tm svg { width: 13px; height: 13px; fill: currentColor; stroke: none }
+.wl-mark span.x { flex: 1; font-size: 15px; padding-top: 5px }
+.wl-ta { width: 100%; min-height: 70px; border: 0; background: none; outline: none; resize: none; font-size: 15px; color: var(--wl-ink); font-family: inherit }
+.wl-conn { display: flex; align-items: center; gap: 10px; background: var(--wl-card); border: 1px solid var(--wl-line); border-radius: 12px; padding: 10px; margin-bottom: 8px }
+.wl-conn b.ar { color: var(--ac); font-size: 17px; width: 20px; text-align: center }
+.wl-conn .wl-t { font-size: 15.5px; font-weight: 600 }
+.wl-conn small { display: block; color: var(--wl-soft); font-size: 14px }
+.wl-kc { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--wl-line); background: none; color: var(--wl-dan); display: grid; place-items: center; cursor: pointer; margin-left: auto }
+.wl-kc svg { width: 13px; height: 13px }
+.wl-msg { color: var(--wl-soft); font-size: 15px; margin: 0 0 10px }
+.wl-fr { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; border-top: 1px solid var(--wl-line); background: var(--wl-card); padding: 12px 14px; font-size: 16px; text-align: left; cursor: pointer; color: var(--wl-ink) }
+.wl-fr:first-child { border-top: 0 }
+.wl-fr svg { width: 22px; height: 22px; color: var(--ac); flex: none }
+.wl-fr .wl-v { margin-left: auto; color: var(--wl-soft); font-size: 15px }
+.wl-grp { border: 1px solid var(--wl-line); border-radius: 14px; overflow: hidden; margin-bottom: 12px }
+.wl-toast { position: absolute; left: 12px; right: 12px; bottom: 150px; z-index: 95; background: #2B2B2F; color: #fff; border-radius: 14px; padding: 10px 12px 10px 14px; font-weight: 600; font-size: 14.5px; display: flex; align-items: center; gap: 10px }
+.wl-toast .wl-sp { flex: 1 }
+.wl-toast button { border: 0; border-radius: 16px; background: var(--ac); color: var(--wl-on); font-weight: 700; font-size: 14.5px; padding: 7px 14px; cursor: pointer }
+.wl-rep { font-size: 15px; color: var(--ik); margin: 8px 0 }
+.wl-ext { position: absolute; inset: 0; z-index: 80; background: #F2F2F7; color: #111; padding-top: 44px }
+.wl-ext .wl-xh { display: flex; align-items: center; padding: 8px 14px; gap: 10px; font-weight: 700; font-size: 18px }
+.wl-ext .wl-xh i { font-style: normal; background: #D33; color: #fff; border-radius: 6px; padding: 2px 7px; font-size: 14px }
+.wl-ext .wl-xv { margin: 8px 14px; height: 180px; border-radius: 12px; background: #333; display: grid; place-items: center; color: #fff }
+.wl-ext .wl-xv svg { width: 44px; height: 44px }
+.wl-ext .wl-xt { margin: 0 14px; font-weight: 600; font-size: 17px }
+.wl-ext .wl-xr { display: flex; gap: 8px; margin: 10px 14px }
+.wl-ext .wl-xr button { flex: 1; border: 0; border-radius: 18px; background: #E5E5EA; min-height: 36px; font-size: 14px; display: flex; gap: 5px; align-items: center; justify-content: center; cursor: pointer; color: #111 }
+.wl-ext .wl-xr svg { width: 16px; height: 16px }
+.wl-pan { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; color: #111; border-radius: 16px 16px 0 0; padding: 14px 0 28px; z-index: 5; box-shadow: 0 -6px 24px rgba(0,0,0,.25) }
+.wl-pan h4 { margin: 0 14px 12px; font-size: 17px }
+.wl-apps { display: flex; gap: 12px; padding: 0 14px; overflow: hidden }
+.wl-app { flex: none; width: 62px; text-align: center; font-size: 11.5px; border: 0; background: none; cursor: pointer; color: #111 }
+.wl-app span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #E5E5EA; margin: 0 auto 4px }
+.wl-app span svg { width: 24px; height: 24px }
+.wl-app.wlx span { background: #1d7a5f; color: #fff }
+.wl-sys { padding: 0 }
+.wl-sys .wl-sp2 { display: flex; align-items: center; gap: 10px; margin: 0 14px 14px; padding: 10px; background: #F2F2F7; border-radius: 12px; font-size: 14px }
+.wl-sys .wl-sp2 i { width: 44px; height: 30px; background: #333; border-radius: 6px; flex: none }
+.wl-sys2 { display: flex; gap: 16px; padding: 0 14px }
+.wl-saved { position: absolute; left: 50%; top: 45%; transform: translate(-50%,-50%); background: rgba(40,40,44,.94); color: #fff; font-weight: 600; font-size: 18px; padding: 16px 24px; border-radius: 16px; z-index: 9; display: flex; gap: 10px; align-items: center }
+.wl-saved svg { width: 24px; height: 24px; color: #5cc0a0 }
+.wl-dim { position: absolute; inset: 0; background: rgba(0,0,0,.35); z-index: 55 }
+.wl-ev { display: flex; gap: 8px; align-items: baseline; font-size: 15px; margin-bottom: 6px }
+.wl-ev b { color: var(--wl-soft); font-weight: 400; min-width: 38px; font-variant-numeric: tabular-nums }
+.wl-learn { display: grid; gap: 8px }
+.wl-learn .q { border: 1px solid var(--wl-line); border-radius: 10px; padding: 9px 11px; font-size: 15px; background: var(--wl-card) }
+.wl-learn .q small { display: block; color: var(--wl-soft) }
+
+/* Highlight: no position here (it would break absolutely placed boxes) */
+.target { z-index: 2; animation: ring 1.6s ease-in-out infinite; border-radius: 9px }
+@keyframes ring { 0%,100% { box-shadow: 0 0 0 2px #E6B53F, 0 0 0 6px rgba(230,181,63,.35) } 50% { box-shadow: 0 0 0 2px #E6B53F, 0 0 0 11px rgba(230,181,63,0) } }
+@keyframes pop { from { transform: translate(-50%, 8px); opacity: .3 } to { transform: translate(-50%, 0); opacity: 1 } }
+
+/* Finish */
+.finish { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px }
+.finish h3 { font-family: var(--f-display); margin: 0 0 8px; font-size: 19px }
+.finish label { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-top: 1px solid var(--line); cursor: pointer }
+.finish input { width: 18px; height: 18px; accent-color: #4F46E5; margin-top: 2px; flex: none }
+
+@media (min-width: 1020px) {
+  .main { grid-template-columns: minmax(0,1fr) 402px; align-items: start }
+  .topnote, .finish { grid-column: 1 / -1 }
+  .coach { grid-column: 1; grid-template-columns: minmax(0,1fr); position: sticky; top: 16px }
+  .stagebox { grid-column: 2; grid-row: 2 }
+  .coach { grid-row: 2 }
+}
+@media (max-width: 820px) {
+  .wrap { grid-template-columns: minmax(0,1fr) }
+  .rail { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px }
+  .brand { width: 100% }
+  .chap .n { display: none }
+  .railnote, .bar { width: 100% }
+  .coach { grid-template-columns: minmax(0,1fr) }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }
+</style>
+
+<div class="wrap">
+  <nav class="rail" id="rail" aria-label="Chapters"></nav>
+  <main class="main">
+    <p class="topnote">Everything here is a practice copy. Nothing changes on your iPhone.</p>
+    <section class="coach" id="coach" aria-live="polite"></section>
+    <div class="stagebox" id="stagebox"><div class="stage" id="stage"></div></div>
+    <section class="finish" id="finish" hidden></section>
+  </main>
+</div>
+<script>
+/* ---------- Icons: simple hand-drawn line shapes, 24-pt grid, stroke 1.9, round ends, no fill. ---------- */
+const ICON = {
+  play: 'M8 5.5v13l11-6.5Z', book: 'M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2Z M5 18a2 2 0 0 1 2-2h11',
+  tag: 'M4 12V5h7l9 9-7 7Z M8 8.5h.01', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4',
+  gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2.1 2.1 M16.3 16.3l2.1 2.1 M5.6 18.4l2.1-2.1 M16.3 7.7l2.1-2.1',
+  check: 'M5 12.5l5 5 9-10.5', cross: 'M7 7l10 10M17 7 7 17', plus: 'M12 5v14M5 12h14', chevL: 'M15 6l-6 6 6 6', chevR: 'M9 6l6 6-6 6',
+  pin: 'M9 4h6l-1 6 3 3H7l3-3Z M12 13v7', pair: 'M8.5 11a2.7 2.7 0 1 0 0-5.4 2.7 2.7 0 0 0 0 5.4Z M3.5 19a5 5 0 0 1 10 0 M16 6.8a2.4 2.4 0 0 1 0 4.4 M16.5 14a4.6 4.6 0 0 1 4 5',
+  bin: 'M5 7h14 M9 7V5h6v2 M7 7l1 12h8l1-12', pen: 'M4 20l4-1 10-10-3-3L5 16Z M13.5 6.5l3 3', link: 'M10 14a4 4 0 0 0 5.6 0l3-3a4 4 0 0 0-5.6-5.6l-1 1 M14 10a4 4 0 0 0-5.6 0l-3 3a4 4 0 0 0 5.6 5.6l1-1',
+  share: 'M12 15V4 M8 8l4-4 4 4 M5 12v7h14v-7', doc: 'M7 3.5h7l4 4v13H7Z M14 3.5v4h4 M9.5 12h6 M9.5 15.5h6',
+  cloud: 'M7 18a4 4 0 0 1-.6-8A5.5 5.5 0 0 1 17 8.5 4.2 4.2 0 0 1 17.5 18Z', out: 'M12 4v11 M8 11l4 4 4-4 M5 19h14', inn: 'M12 15V4 M8 8l4-4 4 4 M5 19h14',
+  clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z M12 8v4.5l3 1.5', flag: 'M6 21V4 M6 5h11l-2 4 2 4H6',
+  phone: 'M8 3.5h8a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 19V5A1.5 1.5 0 0 1 8 3.5Z M11 17.8h2',
+  mail: 'M4 6h16v12H4Z M4 7l8 6 8-6', msg: 'M4 5h16v11H9l-5 4Z', note: 'M6 4h11a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6Z M9 4v16 M12 8h3 M12 11.5h3',
+  dots: 'M6 12h.01 M12 12h.01 M18 12h.01', copy: 'M8 8h11v12H8Z M5 16V4h11', heart: 'M12 20s-7-4.3-7-9.5A4 4 0 0 1 12 8a4 4 0 0 1 7 2.5C19 15.700 12 20 12 20Z',
+  sprout: 'M12 21v-9 M12 12c0-4 3-6 7-6 0 4-3 6-7 6Z M12 14c0-3-2-5-6-5 0 3 2 5 6 5Z', eye: 'M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6Z M12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5Z',
+  list: 'M5 6h14 M5 12h14 M5 18h9', airdrop: 'M12 5a7 7 0 0 0-4.500 12.300 M12 5a7 7 0 0 1 4.500 12.300 M12 9a3 3 0 0 0-2 5.300 M12 9a3 3 0 0 1 2 5.300 M12 15.500v.01'
+};
+const icon = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
+const ico = (n, px) => `<svg class="g" width="${px}" height="${px}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- The pretend app: made-up videos, articles, channels and dates only ---------- */
+const APP = {
+  key: 'watchlater', name: 'Watch Later Tour', written: 'AMS Watch Later 0.9.1', logo: 'play',
+  finish: [
+    'Open YouTube (or any page in Safari) on your iPhone. Tap Share, scroll the row of apps to the end, tap More and then WatchLater. Check the toast "Saved to WatchLater", then open the app and find the new card on Watch.',
+    'On Watch, tap "20 min" under "I have", then "Everything". Tap "Plan an evening", choose a time and tap "Show these". Look for "Open as one playlist".',
+    'Open a video card. Type what is worth keeping in the box, tap "Mark", then tap the new time to jump back to it. Write a line under Notes.',
+    'Tap "Watched — into the Library". Open the Library tab, find the card under "This week" and tap its filled tick to unwatch it. Tap Undo on the message.',
+    'Open Find, type two letters or more of a word you wrote in a note, and look at the small word (note, tag, by, said) beside each result. Tap "Save this search".',
+    'On a card’s page tap "Link to…" and choose another card. Open the other card and check that it shows the link too.',
+    'Open Settings. Choose your Obsidian vault, tap "Export to Obsidian", then export again and look for "Nothing new to write".'
+  ],
+  fallback: () => S.linkPick ? 'link-close' : S.review ? 'review-close' : S.addSheet ? 'add-close' : S.planSheet ? 'plan-close' : S.item ? 'item-close' : S.share ? 'yt-share' : S.topic ? 'topic-back' : S.tab !== 'watch' ? 'tab-watch' : null,
+  escape: () => { if (S.linkPick) S.linkPick = false; else if (S.review) S.review = null; else if (S.addSheet) S.addSheet = false; else if (S.planSheet) S.planSheet = false; else if (S.item) S.item = null; else return; renderStage(); }
+};
+const DOT = ' · ';
+const mkV = () => [
+  { id: 'a', title: 'How to build a cold frame in a weekend', ch: 'Garden Notes', kind: 'video', sec: 780, saved: 3, tags: ['garden'], note: 'Try it with the old window', body: '', marks: [], watched: null, said: [[200, 'the glass lid should sit at an angle of about thirty degrees'], [420, 'water it in the morning, never at night']] },
+  { id: 'b', title: 'Sourdough for beginners: a calm guide', ch: 'Slow Kitchen', kind: 'video', sec: 1260, saved: 9, tags: ['baking'], note: '', body: '', marks: [], watched: null, said: [] },
+  { id: 'c', title: 'Why we sleep badly in hotels', ch: 'The Quiet Journal', kind: 'article', sec: 480, saved: 5, tags: ['sleep'], note: '', body: '', marks: [], watched: null, said: [] },
+  { id: 'd', title: 'Mending a bike tyre in four minutes', ch: 'Wheel Works', kind: 'video', sec: 240, saved: 1, tags: ['bikes'], note: '', body: '', marks: [], watched: null, said: [] },
+  { id: 'e', title: 'Hand-sewn bookbinding, start to finish', ch: 'Paper Hands', kind: 'video', sec: 3300, saved: 100, tags: ['craft'], note: '', body: '', marks: [], watched: null, said: [], stale: true },
+  { id: 'f', title: 'Quick knot: the bowline', ch: 'Rope School', kind: 'video', sec: 60, saved: 2, tags: [], note: '', body: '', marks: [], watched: null, said: [], short: true },
+  { id: 'l1', title: 'Open-water swimming: sighting basics', ch: 'Blue Lane', kind: 'video', sec: 1500, saved: 20, tags: ['swimming'], note: '', body: '', marks: [{ sec: 92, text: 'Lift the head every six strokes' }, { sec: 410, text: 'Breathe to the side you sight on' }], watched: 3, said: [] },
+  { id: 'l2', title: 'A short history of tea', ch: 'The Quiet Journal', kind: 'article', sec: 600, saved: 30, tags: ['tea'], note: '', body: 'Tea reached Europe by ship in the 1600s.', marks: [{ sec: null, text: 'Tea reached Europe by ship in the 1600s' }], watched: 12, said: [] },
+  { id: 'l3', title: 'Knots every sailor needs', ch: 'Rope School', kind: 'video', sec: 900, saved: 90, tags: ['knots'], note: '', body: '', marks: [{ sec: 134, text: 'Bowline: the rabbit comes out of the hole', due: true }, { sec: 300, text: 'Keep a stopper knot at the end', due: true }], watched: 70, said: [] }
+];
+const NEWV = { id: 'n', title: '', url: 'www.youtube.com/watch?v=Qm4rT8x', ch: '', kind: 'video', sec: null, saved: 0, tags: [], note: '', body: '', marks: [], watched: null, said: [] };
+const START = () => ({ tab: 'watch', bucket: 'everything', shortsOnly: false, togetherOnly: false, V: mkV(), added: false, plan: null, planSheet: false, budget: 45,
+  addSheet: false, addText: '', item: null, itemFrom: 'watch', share: null, toast: '', toastUndo: null, picked: [], mtext: '', mtime: '', learn: false,
+  review: null, linkPick: false, topic: null, fq: '', fplace: 'everywhere', fnotes: false, saves: [], report: '', vault: false, links: {}, openLink: false });
+let S = START();
+const set = o => { S = Object.assign(START(), o); };      // full reset, then what the step needs
+const timers = [];
+const later = (fn, ms) => { const h = setTimeout(fn, ms); timers.push(h); return h; };
+const clearTimers = () => { while (timers.length) clearTimeout(timers.pop()); };
+let toastH = null;
+function toast(t, undo) { S.toast = t; S.toastUndo = undo || null; renderStage(); clearTimeout(toastH); toastH = setTimeout(() => { S.toast = ''; S.toastUndo = null; renderStage(); }, undo ? 6000 : 2400); }
+const soon = () => toast('Practice copy: not drawn here.');
+
+/* ---------- Helpers ---------- */
+const vOf = id => S.V.find(v => v.id === id) || (id === 'n' ? NEWV : null);
+const isTimed = v => v.kind === 'video' || v.kind === 'podcast';
+const isOpen = v => v.watched == null;
+const doneWord = v => isTimed(v) ? 'Watched' : 'Read';
+const clk = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60; return h > 0 ? h + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0') : m + ':' + String(sec).padStart(2, '0'); };
+const lenBadge = v => v.sec == null ? null : isTimed(v) ? clk(v.sec) : Math.max(1, Math.floor(v.sec / 60)) + ' min read';
+const rel = d => d < 1 ? 'today' : d === 1 ? 'yesterday' : d < 7 ? d + ' days ago' : d < 14 ? 'last week' : d < 30 ? Math.floor(d / 7) + ' weeks ago' : d < 60 ? 'last month' : d < 365 ? Math.floor(d / 30) + ' months ago' : 'over a year ago';
+const total = vs => { const known = vs.filter(v => v.sec != null); const sum = known.reduce((a, v) => a + v.sec, 0); const m = Math.floor(sum / 60 % 60), h = Math.floor(sum / 3600); let s = h > 0 ? (m > 0 ? h + ' h ' + m + ' min' : h + ' h') : m > 0 ? m + ' min' : (sum > 0 ? 'under a minute' : '0 min'); if (known.length < vs.length) s += '+'; return s; };
+const openList = () => S.V.concat(S.added ? [NEWV] : []).filter(v => isOpen(v));
+const fits = (v, b) => b === 'everything' ? true : (v.sec != null && !v.short && (b === 'five' ? v.sec <= 300 : b === 'twenty' ? v.sec <= 1200 : v.sec <= 3600));
+const BUCKETS = [['five', '5 min'], ['twenty', '20 min'], ['hour', 'An hour'], ['everything', 'Everything']];
+const fold = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const pill = (label, on, act, id, t, extra) => `<button class="wl-pill ${on ? 'on' : ''} ${extra || ''}" data-act="${act}" ${id != null ? `data-id="${id}"` : ''} ${t ? `data-t="${t}"` : ''}>${label}</button>`;
+const TABS = [['watch', 'Watch', 'play'], ['library', 'Library', 'book'], ['topics', 'Topics', 'tag'], ['find', 'Find', 'search'], ['settings', 'Settings', 'gear']];
+function tabBar() {
+  const w = openList().length;
+  return `<div class="wl-tabs" data-t="tabbar">${TABS.map(t => `<button class="wl-t-${t[0]} ${S.tab === t[0] ? 'on' : ''}" data-act="tab" data-id="${t[0]}" data-t="tab-${t[0]}">${ico(t[2], 26)}<span>${t[1]}</span>${t[0] === 'watch' && w > 0 ? `<span class="wl-bdg">${w}</span>` : ''}</button>`).join('')}</div>`;
+}
+
+/* ---------- Cards, rows ---------- */
+function card(v) {
+  const len = lenBadge(v), stale = v.stale && isOpen(v) && !v.kept;
+  const cn = (cls, on, ic, act, t, ex) => `<button class="wl-cn ${cls} ${on ? 'on' : ''} ${ex || ''}" data-act="${act}" data-id="${v.id}" data-t="${t}">${ico(ic, 15)}</button>`;
+  const know = [v.marks.length ? (isTimed(v) ? plural(v.marks.length, 'mark') : v.marks.length + ' kept') : '', v.body.trim() ? 'notes' : ''].filter(Boolean).join(DOT);
+  return `<div class="wl-card ${v.pin ? 'pin' : stale ? 'old' : ''}" data-t="card-${v.id}">
+    <button class="wl-pic" data-act="open" data-id="${v.id}" data-t="open-${v.id}">${ico(isTimed(v) ? 'play' : 'doc', 44).replace('class="g"', 'class="g big"')}
+      ${len ? `<span class="wl-len">${len}</span>` : `<span class="wl-len how" data-act="how" data-t="how-${v.id}">How long?</span>`}</button>
+    ${cn('tl', S.picked.includes(v.id), 'check', 'pick', 'pick-' + v.id)}${cn('tr', v.pin, 'pin', 'pin', 'pin-' + v.id)}${cn('bl pr', v.together, 'pair', 'pair', 'pair-' + v.id)}
+    ${v.short ? '<span class="wl-short">SHORT</span>' : ''}
+    <div class="wl-bd"><button class="wl-ct" data-act="open" data-id="${v.id}" data-t="title-${v.id}">${esc(v.title || v.url)}</button>
+      ${v.ch ? `<div><button class="wl-ch" data-act="soon">${esc(v.ch)}</button></div>` : ''}
+      <button class="wl-note ${v.note ? '' : 'e'}" data-act="soon">${ico('pen', 15)}<span>${v.note ? esc(v.note) : 'Add a note'}</span></button>
+      ${v.tags.length ? `<div class="wl-tags">${v.tags.map(t => `<button class="wl-tag" data-act="soon">${esc(t)}</button>`).join('')}</div>` : ''}
+      <div class="wl-sm" style="${stale ? 'color:var(--wl-amber)' : ''}">Saved ${rel(v.saved)}</div>
+      ${know ? `<button class="wl-know" data-act="open" data-id="${v.id}">${ico('pen', 15)}${know}</button>` : ''}
+      ${stale ? `<div class="wl-ask am" data-t="stale-${v.id}"><span>Three months. Still?</span><span class="wl-sp"></span><button class="wl-go am" data-act="keep" data-id="${v.id}" data-t="keep-${v.id}">Keep</button></div>` : ''}
+      <div class="wl-acts">${isOpen(v) ? `<button class="wl-watched" data-act="watched" data-id="${v.id}" data-t="tick-${v.id}">${ico('check', 15)}${doneWord(v)}</button>` : `<button class="wl-q" data-act="unwatch" data-id="${v.id}">Mark as ${isTimed(v) ? 'unwatched' : 'unread'}</button>`}
+        <button class="wl-q" data-act="soon" aria-label="Tags" style="padding:7px 10px">${ico('tag', 16)}</button><span class="wl-sp"></span><button class="wl-ib red" data-act="bin" data-id="${v.id}" data-t="bin-${v.id}" aria-label="Remove">${ico('bin', 16)}</button></div></div></div>`;
+}
+function row(v, untick) {
+  const meta = [v.ch, v.watched != null ? doneWord(v).toLowerCase() + ' ' + rel(v.watched) : 'saved ' + rel(v.saved)].filter(Boolean).join(DOT);
+  const know = [v.marks.length ? (isTimed(v) ? plural(v.marks.length, 'mark') : v.marks.length + ' kept') : '', v.body.trim() ? 'notes' : ''].filter(Boolean).join(DOT);
+  return `<div style="position:relative"><button class="wl-row" data-act="open" data-id="${v.id}" data-t="row-${v.id}"><span class="wl-th">${ico(isTimed(v) ? 'play' : 'doc', 22)}${v.sec != null ? `<b>${isTimed(v) ? clk(v.sec) : Math.floor(v.sec / 60) + ' min'}</b>` : ''}</span><span style="flex:1;min-width:0;padding-right:${untick ? 38 : 0}px"><span class="wl-t" style="display:block">${esc(v.title)}</span><span class="wl-mt" style="display:block">${esc(meta)}</span>${know ? `<span class="wl-mt" style="display:block;color:var(--ik)">${ico('pen', 13).replace('class="g"', 'class="g" style="vertical-align:-2px;color:var(--ac)"')} ${know}</span>` : ''}</span></button>
+    ${untick ? `<button class="wl-ut" data-act="unwatch" data-id="${v.id}" data-t="untick-${v.id}" aria-label="Mark as ${isTimed(v) ? 'unwatched' : 'unread'}">${ico('check', 15)}</button>` : ''}</div>`;
+}
+
+/* ---------- Watch ---------- */
+function watchHTML() {
+  const all = openList(), cnt = b => all.filter(v => fits(v, b)).length;
+  const shorts = all.filter(v => v.short).length, tog = all.filter(v => v.together).length;
+  let rows = S.plan ? S.plan.map(vOf) : all.filter(v => S.shortsOnly ? v.short : fits(v, S.bucket));
+  if (S.togetherOnly) rows = rows.filter(v => v.together);
+  rows = rows.slice().sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || a.saved - b.saved);
+  const kinds = ['video', 'article'].filter(k => all.some(v => v.kind === k));
+  const picked = rows.filter(v => S.picked.includes(v.id));
+  return `<div class="scr"><div class="wl-ttl"><h1>Watch</h1><span>${all.length}${DOT}${total(all)}</span></div>
+  <div class="wl-flow" data-t="buckets"><span class="wl-lab">I have</span>${BUCKETS.map(b => pill(b[1] + ` <i>${cnt(b[0])}</i>`, !S.shortsOnly && S.bucket === b[0], 'bucket', b[0], 'b-' + b[0])).join('')}
+    ${shorts ? pill('Shorts <i>' + shorts + '</i>', S.shortsOnly, 'shorts', null, 'shorts-pill') : ''}${tog ? pill('Together <i>' + tog + '</i>', S.togetherOnly, 'tog-pill', null, 'together-pill', 'pr') : ''}</div>
+  <div class="wl-flow"><button class="wl-pill" data-act="soon">Sort · Newest</button>${kinds.length > 1 ? pill('All kinds', true, 'soon') + kinds.map(k => pill((k === 'video' ? 'Videos' : 'Articles') + ' <i>' + all.filter(v => v.kind === k).length + '</i>', false, 'soon')).join('') : ''}<button class="wl-pill" data-act="soon">${ico('tag', 14)}Tags</button>${pill('Plan an evening', !!S.plan, 'plan-pill', null, 'plan-pill')}</div>
+  ${S.togetherOnly ? `<div class="wl-bar pr" data-t="together-bar"><p>${rows.length ? 'One link plays these ' + rows.length + ' in order — send it wherever you like.' : 'Mark a video with the two heads to watch it together.'}</p><div class="wl-row2"><button class="wl-q" data-act="copy">Copy the link</button><button class="wl-q" data-act="copy">Copy a message</button></div></div>` : ''}
+  ${S.plan ? `<div class="wl-bar" data-t="plan-bar"><p>An evening of ${rows.length}: ${total(rows)}.</p><div class="wl-row2"><button class="wl-go" data-act="soon" data-t="plan-open">Open as one playlist</button><button class="wl-q" data-act="copy">Copy the link</button><button class="wl-q" data-act="plan-pill">Try another</button><button class="wl-q" data-act="plan-clear" style="padding:7px 10px">${ico('cross', 14)}</button></div></div>` : ''}
+  ${picked.length ? `<div class="wl-bar"><div class="wl-row2" style="justify-content:space-between"><span style="font-size:15px">${picked.length} picked</span><button class="wl-q" data-act="soon">Watched</button><button class="wl-q" data-act="soon">Together</button><button class="wl-q" data-act="soon">Check</button></div></div>` : ''}
+  ${rows.length ? rows.map(card).join('') : `<div class="wl-empty">${ico('play', 44).replace('class="g"', 'class="g" style="color:var(--ac)"')}<b>${all.length ? 'Nothing fits here.' : 'Nothing waiting.'}</b>Try a longer slot, or Everything.</div>`}
+  <div style="height:56px"></div></div>
+  <button class="wl-add" data-act="add-open" data-t="add-btn">${ico('plus', 20)}Add</button>`;
+}
+
+/* ---------- Library, Topics, Find, Settings ---------- */
+function libraryHTML() {
+  const done = S.V.filter(v => v.watched != null).sort((a, b) => a.watched - b.watched);
+  const marks = done.reduce((a, v) => a + v.marks.length, 0), due = done.reduce((a, v) => a + v.marks.filter(m => m.due && !m.again).length, 0);
+  const groups = [['This week', v => v.watched < 7], ['This month', v => v.watched >= 7 && v.watched < 30], ['Earlier', v => v.watched >= 30]];
+  return `<div class="scr"><div class="wl-ttl"><h1>Library</h1><span>${done.length}${marks ? DOT + plural(marks, 'mark') : ''}</span></div>
+  ${due ? `<div class="wl-look" data-t="review-card"><div><b>Look again</b><small>${plural(due, 'mark')} from before</small></div><button class="wl-go" data-act="review-open" data-t="review-start">Start</button></div>` : ''}
+  <div class="wl-flow">${pill('All', true, 'soon')}${pill('With notes', false, 'soon')}${pill('Videos <i>' + done.filter(v => v.kind === 'video').length + '</i>', false, 'soon')}${pill('Articles <i>' + done.filter(v => v.kind === 'article').length + '</i>', false, 'soon')}</div>
+  ${done.length ? groups.map(g => { const it = done.filter(v => g[1](v)); return it.length ? `<div class="wl-hd">${g[0]}</div>${it.map(v => row(v, true)).join('')}` : ''; }).join('') : `<div class="wl-empty"><b>Nothing here yet</b>When you tick something as Watched or Read, it comes here — with every mark and note you made.</div>`}<div style="height:30px"></div></div>`;
+}
+function topicsList() {
+  const m = {};
+  S.V.forEach(v => v.tags.forEach(t => { (m[t] = m[t] || []).push(v); }));
+  return Object.keys(m).sort().map(t => ({ name: t, items: m[t] }));
+}
+const topicSummary = t => { const vids = t.items.filter(v => v.kind === 'video').length, art = t.items.filter(v => v.kind === 'article').length, mk = t.items.reduce((a, v) => a + v.marks.length, 0); return [vids ? plural(vids, 'video') : '', art ? plural(art, 'article') : '', mk ? plural(mk, 'mark') : ''].filter(Boolean).join(DOT); };
+function topicsHTML() {
+  if (S.topic) { const t = topicsList().find(x => x.name === S.topic) || { name: S.topic, items: [] };
+    return `<div class="scr"><button class="wl-ch" style="color:var(--ac);font-size:15px;font-weight:500;margin-bottom:6px" data-act="topic-back" data-t="topic-back">‹ Topics</button><div class="wl-ttl"><h1>${esc(t.name)}</h1></div>
+      <button class="wl-q" style="margin-bottom:12px;display:flex;gap:6px;align-items:center;color:var(--ac)" data-act="soon">${ico('search', 16)}Find more on YouTube</button>${t.items.map(v => row(v, false)).join('')}</div>`; }
+  const ts = topicsList();
+  return `<div class="scr"><div class="wl-ttl"><h1>Topics</h1><span>${ts.length}</span></div>${ts.map(t => { const waiting = t.items.filter(isOpen).length; return `<button class="wl-topic" data-act="topic" data-id="${t.name}" data-t="topic-${t.name}"><span class="wl-q4">${[0, 1, 2, 3].map(i => `<i class="${i < t.items.length ? '' : 'p'}"></i>`).join('')}</span><span><b>${esc(t.name)}</b><small>${topicSummary(t)}</small>${waiting ? `<em>${waiting} waiting</em>` : ''}</span></button>`; }).join('')}</div>`;
+}
+function findHits() {
+  const q = fold(S.fq.trim()); if (q.length < 2) return [];
+  const out = [];
+  S.V.forEach(v => {
+    if (S.fplace === 'waiting' && !isOpen(v)) return; if (S.fplace === 'library' && isOpen(v)) return;
+    if (S.fnotes && !(v.body.trim() || v.marks.length)) return;
+    let h = null;
+    if (fold(v.title).includes(q)) h = { w: '', s: '' };
+    else if (fold(v.ch).includes(q)) h = { w: 'by', s: v.ch };
+    else if (v.tags.some(t => fold(t).includes(q))) h = { w: 'tag', s: v.tags.find(t => fold(t).includes(q)) };
+    else if (fold(v.note + ' ' + v.body).includes(q)) h = { w: 'note', s: v.note || v.body };
+    else { const m = v.marks.find(m => fold(m.text).includes(q)); if (m) h = { w: 'mark' + (m.sec != null ? ' ' + clk(m.sec) : ''), s: m.text };
+      else { const s = v.said.find(l => fold(l[1]).includes(q)); if (s) h = { w: 'said ' + clk(s[0]), s: s[1] }; } }
+    if (h) out.push({ v, h });
+  });
+  return out;
+}
+function findHTML() {
+  const hits = findHits(), searching = fold(S.fq.trim()).length >= 2, isSaved = S.saves.some(s => fold(s) === fold(S.fq));
+  const hit = x => `<button class="wl-hit" data-act="open" data-id="${x.v.id}" data-t="hit-${x.v.id}"><div class="wl-t">${esc(x.v.title)}</div>${x.h.w ? `<div class="wl-w"><b>${x.h.w}</b>${esc(x.h.s)}</div>` : ''}</button>`;
+  const wait = hits.filter(x => isOpen(x.v)), lib = hits.filter(x => !isOpen(x.v));
+  return `<div class="scr"><div class="wl-ttl"><h1>Find</h1></div>
+  <label class="wl-search">${ico('search', 22)}<input data-in="fq" data-t="find-field" placeholder="Titles, notes, what was said" value="${esc(S.fq)}" autocomplete="off">${S.fq ? `<span data-act="find-clear">${ico('cross', 15)}</span>` : ''}</label>
+  <div class="wl-flow">${S.saves.map(s => pill(esc(s), fold(s) === fold(S.fq), 'saved-run', s)).join('')}${searching && !isSaved ? `<button class="wl-pill wl-dash" data-act="save-search" data-t="save-search">${ico('plus', 14)}Save this search</button>` : ''}</div>
+  ${searching ? `<div class="wl-flow">${[['everywhere', 'Everywhere'], ['waiting', 'Waiting'], ['library', 'Library']].map(p => pill(p[1], S.fplace === p[0], 'fplace', p[0])).join('')}${pill('With notes', S.fnotes, 'fnotes')}</div>` : ''}
+  ${!searching ? `<p class="wl-msg">Type two letters or more. Find also searches what was said in your videos. Accents do not matter — hjarnans finds hjärnans.</p>`
+   : !hits.length ? `<div class="wl-empty"><b>Nothing mentions “${esc(S.fq)}”</b>Find looks in titles, channels, tags, your marks, your notes and what was said in the videos — in the list and in the Library.</div>`
+   : (wait.length ? `<div class="wl-hd">Waiting · ${wait.length}</div>${wait.map(hit).join('')}` : '') + (lib.length ? `<div class="wl-hd">In the Library · ${lib.length}</div>${lib.map(hit).join('')}` : '')}</div>`;
+}
+function settingsHTML() {
+  const r = (ic, t, v, act, tg) => `<button class="wl-fr" data-act="${act || 'soon'}" ${tg ? `data-t="${tg}"` : ''}>${ico(ic, 22)}${t}${v ? `<span class="wl-v">${v}</span>` : ''}</button>`;
+  const open = openList(), lib = S.V.filter(v => !isOpen(v)).length;
+  return `<div class="scr"><div class="wl-ttl"><h1>Settings</h1></div>
+  <div class="wl-hd">Your data</div><div class="wl-grp">${r('cloud', 'Where the list lives', 'iCloud Drive')}${r('play', 'Waiting', open.length + DOT + total(open))}${r('book', 'In the Library', String(lib))}${r('search', 'What was said', '5 of 6 videos')}${r('out', 'Back up now', '1 safety copy')}${r('inn', 'Import watchlater.json', 'backup or old app')}</div>
+  <div class="wl-hd">Obsidian and other apps</div><div class="wl-grp">${r('book', 'Obsidian vault', S.vault ? 'Notes vault' : 'Choose…')}${r('out', 'Export to Obsidian', 'a note per card', 'export', 'export-row')}${r('out', 'Spreadsheet', 'CSV for Numbers or Excel')}${r('inn', 'Add links from a file', 'text or CSV')}</div>
+  ${S.report ? `<div class="wl-rep" data-t="report">${esc(S.report)}</div>` : ''}
+  <p class="wl-msg" data-t="obsidian-note">The notes go into a folder called WatchLater in your vault: one per card with its summary, marks and notes, one per topic, and an index. A note you change in Obsidian is never replaced, and nothing is ever deleted.</p>
+  <div class="wl-hd">Saving</div><div class="wl-grp">${r('play', 'Save from the phone', 'Share sheet')}</div>
+  <div class="wl-hd">About</div><div class="wl-grp">${r('book', 'How it works')}${r('sprout', 'What’s new', 'v0.9.1')}</div><div style="height:30px"></div></div>`;
+}
+
+/* ---------- A card's own page ---------- */
+function itemHTML() {
+  const v = vOf(S.item), timed = isTimed(v), marks = v.marks.slice().sort((a, b) => (a.sec == null ? 1e9 : a.sec) - (b.sec == null ? 1e9 : b.sec));
+  const links = (S.links[v.id] || []).map(vOf);
+  return `<div class="wl-sheet item"><div class="scr"><div class="wl-sh"><span class="wl-kind">${v.kind.toUpperCase()}</span><button class="wl-x" data-act="item-close" data-t="item-close" aria-label="Close">${ico('cross', 18)}</button></div>
+  ${timed ? `<div class="wl-vid" data-t="media">${ico('play', 48)}<span>${clk(200)}</span></div>` : `<button class="wl-q" style="margin-bottom:14px" data-act="soon">Open the article</button>`}
+  <h2 class="wl-h2">${esc(v.title)}</h2><div class="wl-sm" style="margin-bottom:14px">${esc(v.ch)}${DOT}saved ${rel(v.saved)}</div>
+  <div class="wl-box"><div class="wl-sec">${timed ? 'Mark a moment' : 'Keep a quote or a thought'}</div><div class="wl-ln">${timed ? `<input class="tm" data-in="mtime" data-t="mark-time" placeholder="12:34" value="${esc(S.mtime)}">` : ''}<input class="tx" data-in="mtext" data-t="mark-text" placeholder="${timed ? 'What is worth keeping here?' : 'A quote, or what you think'}" value="${esc(S.mtext)}"></div>
+    <div class="wl-row2"><button class="wl-go" data-act="mark-add" data-t="mark-add">${timed ? 'Mark' : 'Keep'}</button>${timed ? '<span class="wl-sm" style="font-size:14px">Empty time = the second the video is at</span>' : ''}</div></div>
+  ${marks.length ? `<div class="wl-sec">${timed ? 'Marks' : 'Kept'} · ${marks.length}</div>${marks.map((m, i) => `<div class="wl-mark">${m.sec != null ? `<button class="wl-tm" data-act="jump" data-id="${m.sec}" data-t="mark-jump-${i}">${ico('play', 13)}${clk(m.sec)}</button>` : '<span style="width:3px;align-self:stretch;background:var(--ac)"></span>'}<span class="x">${esc(m.text)}</span><button class="wl-ib red" data-act="soon" style="width:32px;height:32px" aria-label="Remove mark">${ico('bin', 15)}</button></div>`).join('')}` : ''}
+  ${v.said.length ? `<div class="wl-box"><div class="wl-sec">What was said</div><div class="wl-sm" style="margin-bottom:6px">${v.said.length} lines</div>${v.said.map(l => `<div class="wl-ev"><b>${clk(l[0])}</b><span>${esc(l[1])}</span></div>`).join('')}<div class="wl-sm" style="font-size:14px">Tap a time to go there. Keep turns a line into one of your marks.</div></div>` : ''}
+  ${timed ? `<div class="wl-box" data-t="learn"><div class="wl-sec">Learn</div>${S.learn ? `<div class="wl-learn"><div class="q"><b>Key points</b><br>Set the glass lid at about thirty degrees. Water in the morning.</div><div class="q"><b>Check yourself</b><br>At what angle should the lid sit?<small>Tap to see the answer</small></div></div><div class="wl-sm" style="font-size:14px;margin-top:6px">Made by Apple Intelligence on your device, just now. It can get things wrong.</div>` : `<button class="wl-go" data-act="learn-go" data-t="learn-go">Summarise</button><p class="wl-sm" style="margin:6px 0 0;font-size:14px">A short summary, the key points and a few questions to check yourself — made on this device from what was said.</p>`}</div>` : ''}
+  <div class="wl-box" data-t="notes"><div class="wl-sec">Notes</div><textarea class="wl-ta" placeholder="Anything you want to remember — what it taught you, what to try, what it reminds you of. Headings with #, lists with -.">${esc(v.body)}</textarea></div>
+  <div class="wl-sec">${links.length ? 'Connected · ' + links.length : 'Connected'}</div><div class="wl-row2" style="margin-bottom:8px"><button class="wl-q" data-act="link-open" data-t="link-add" style="display:flex;gap:6px;align-items:center">${ico('link', 17)}Link to…</button></div>
+  ${links.length ? '' : '<p class="wl-sm" style="margin:0 0 12px;font-size:14px">Link this to another card, or write [[its title]] in the note. The other card links back by itself.</p>'}
+  ${links.map(l => `<div class="wl-conn"><b class="ar">→</b><div style="flex:1;min-width:0"><div class="wl-t">${esc(l.title)}</div><small>${isOpen(l) ? 'Waiting' : 'In the Library'}</small></div><button class="wl-kc" data-act="unlink" data-id="${l.id}" data-t="link-remove-${l.id}">${ico('cross', 13)}</button></div>`).join('')}
+  <div class="wl-sec" style="margin-top:12px">Tags</div><div class="wl-tags" style="margin-bottom:14px">${v.tags.map(t => `<span class="wl-tag">${esc(t)}</span>`).join('')}<button class="wl-q" data-act="soon" style="padding:5px 10px;display:flex;gap:5px;align-items:center">${ico('tag', 15)}${v.tags.length ? 'Change' : 'Add tags'}</button></div>
+  <div class="wl-row2">${isOpen(v) ? `<button class="wl-go" data-act="item-done" data-t="item-done" data-id="${v.id}">${doneWord(v)} — into the Library</button>` : `<span class="wl-sm">In the Library since ${rel(v.watched)}</span><button class="wl-q" data-act="unwatch" data-id="${v.id}" data-t="item-undone">Mark as ${timed ? 'unwatched' : 'unread'}</button>`}</div><div style="height:40px"></div></div></div>`;
+}
+
+/* ---------- Sheets and the pretend share ---------- */
+function addSheet() {
+  return `<div class="wl-dim"></div><div class="wl-sheet"><div class="scr"><div class="wl-sh"><b>Add</b><button class="wl-x" data-act="add-close" data-t="add-close">${ico('cross', 18)}</button></div>
+  <p class="wl-msg">One link, a window of links, or a playlist link — paste them here.</p>
+  <textarea class="wl-ta" style="background:var(--wl-card);border:1px solid var(--wl-line);border-radius:10px;padding:8px;min-height:110px" data-in="addtext" data-t="add-text">${esc(S.addText)}</textarea>
+  <div class="wl-row2" style="margin:10px 0"><button class="wl-go" data-act="add-go" data-t="add-go">Add</button><button class="wl-q" data-act="soon">Paste</button></div>
+  <p class="wl-msg">From YouTube itself: Share → More → WatchLater. No need to come here.</p></div></div>`;
+}
+const PLANS = { 30: ['d', 'c'], 45: ['a', 'b'], 60: ['b', 'a', 'd'], 90: ['e', 'd'], 120: ['e', 'b', 'a'] };
+function planSheet() {
+  const picks = (PLANS[S.budget] || []).map(vOf);
+  return `<div class="wl-dim"></div><div class="wl-sheet"><div class="scr"><div class="wl-sh"><b>Plan an evening</b><button class="wl-x" data-act="plan-close" data-t="plan-close">${ico('cross', 18)}</button></div>
+  <p class="wl-msg">How long have you got? The app fills the time from what is on screen.</p>
+  <div class="wl-flow">${[30, 45, 60, 90, 120].map(m => pill(m >= 60 ? (m % 60 === 0 ? (m / 60) + ' h' : Math.floor(m / 60) + ' h ' + (m % 60)) : m + ' min', S.budget === m, 'budget', m)).join('')}</div>
+  <div class="wl-box">${picks.map((v, i) => `<div class="wl-ev"><b>${i + 1}.</b><span>${esc(v.title)} <span class="wl-sm">${lenBadge(v)}</span></span></div>`).join('')}<div style="font-weight:600;color:var(--ik);margin-top:6px">${plural(picks.length, 'video')}${DOT}${total(picks)}</div></div>
+  <div class="wl-row2"><button class="wl-go" data-act="plan-show" data-t="plan-show">Show these</button><button class="wl-q" data-act="soon">Try another</button></div></div></div>`;
+}
+function reviewSheet() {
+  const due = []; S.V.forEach(v => v.marks.forEach(m => { if (m.due) due.push({ v, m }); }));
+  const i = S.review.i, d = due[i];
+  return `<div class="wl-dim"></div><div class="wl-sheet"><div class="scr"><div class="wl-sh"><b>Look again</b><button class="wl-x" data-act="review-close" data-t="review-close">${ico('cross', 18)}</button></div>
+  ${d ? `<div class="wl-sm" style="margin-bottom:6px">${i + 1} of ${due.length}</div><div class="wl-box"><div class="wl-t" style="font-weight:600;font-size:17px">${esc(d.m.text)}</div><div class="wl-sm" style="margin-top:4px">${esc(d.v.title)}</div><div class="wl-sm" style="margin-top:4px">Written 2 months ago</div></div>
+  <div class="wl-row2"><button class="wl-go" data-act="review-remember" data-t="review-remember">I remember</button><button class="wl-q" data-act="review-again">Again</button></div><p class="wl-msg" style="margin-top:10px">I remember: it comes back later and later. Again: tomorrow.</p>`
+  : `<div class="wl-empty"><b>Done for today</b>You remembered ${due.length} of ${due.length}.</div><button class="wl-go" data-act="review-close">Close</button>`}</div></div>`;
+}
+function linkSheet() {
+  const v = vOf(S.item), others = S.V.filter(x => x.id !== v.id && !(S.links[v.id] || []).includes(x.id)).slice(0, 5);
+  return `<div class="wl-dim" style="z-index:70"></div><div class="wl-sheet" style="z-index:75"><div class="scr"><div class="wl-sh"><b>Link to…</b><button class="wl-x" data-act="link-close" data-t="link-close">${ico('cross', 18)}</button></div>
+  <label class="wl-search">${ico('search', 20)}<input placeholder="Title, channel or tag"></label>${others.map(x => `<button class="wl-hit" data-act="link-to" data-id="${x.id}" data-t="link-pick-${x.id}"><div class="wl-t">${esc(x.title)}</div><div class="wl-w">${esc(x.ch)}</div></button>`).join('')}</div></div>`;
+}
+const YT_TITLE = 'Candle making for beginners';
+function shareHTML() {
+  const base = `<div class="wl-xh"><i>YouTube</i></div><div class="wl-xv">${ico('play', 44)}</div><div class="wl-xt">${YT_TITLE}</div>
+    <div class="wl-xr"><button>${ico('heart', 16)}Like</button><button data-act="yt-share" data-t="yt-share">${ico('share', 16)}Share</button><button>${ico('plus', 16)}Save</button></div>`;
+  let pan = '';
+  if (S.share === 'panel') pan = `<div class="wl-pan"><h4>Share</h4><div class="wl-apps"><button class="wl-app"><span>${ico('msg', 24)}</span>Messages</button><button class="wl-app"><span>${ico('mail', 24)}</span>Mail</button><button class="wl-app"><span>${ico('note', 24)}</span>Notes</button><button class="wl-app"><span>${ico('copy', 24)}</span>Copy link</button><button class="wl-app" data-act="yt-more" data-t="yt-more"><span>${ico('dots', 24)}</span>More</button></div></div>`;
+  if (S.share === 'sys') pan = `<div class="wl-pan wl-sys"><div class="wl-sp2"><i></i><span><b>${YT_TITLE}</b><br>www.youtube.com</span></div><div class="wl-apps"><button class="wl-app"><span>${ico('airdrop', 24)}</span>AirDrop</button><button class="wl-app"><span>${ico('msg', 24)}</span>Messages</button><button class="wl-app"><span>${ico('mail', 24)}</span>Mail</button><button class="wl-app wlx" data-act="sheet-wl" data-t="sheet-wl"><span>${ico('play', 24)}</span>WatchLater</button><button class="wl-app"><span>${ico('note', 24)}</span>Notes</button></div></div>`;
+  if (S.share === 'saved') pan = `<div class="wl-saved">${ico('check', 24)}Saved to WatchLater</div>`;
+  return `<div class="wl-ext">${base}${pan}</div>`;
+}
+
+/* ---------- Stage ---------- */
+const pageKey = () => [S.tab, S.item, S.topic].join(':');
+function renderStage() {
+  const st = document.getElementById('stage');
+  const ae = document.activeElement, inId = ae && st.contains(ae) ? ae.dataset.in : null, sel = inId ? [ae.selectionStart, ae.selectionEnd] : null;
+  const sc = st.querySelector('.scr'), top = sc ? sc.scrollTop : 0, same = renderStage.key === pageKey();
+  const body = { watch: watchHTML, library: libraryHTML, topics: topicsHTML, find: findHTML, settings: settingsHTML }[S.tab]();
+  const toastH_ = S.toast ? `<div class="wl-toast" data-t="toast"><span>${esc(S.toast)}</span><span class="wl-sp"></span>${S.toastUndo ? '<button data-act="undo" data-t="undo">Undo</button>' : ''}</div>` : '';
+  st.innerHTML = `<div class="sbar"><span>9:41</span><span class="bat"></span></div><div class="wl-s wl-t-${S.tab}" id="wlroot">${body}${tabBar()}${S.item ? itemHTML() : ''}${S.addSheet ? addSheet() : ''}${S.planSheet ? planSheet() : ''}${S.review ? reviewSheet() : ''}${S.linkPick ? linkSheet() : ''}${toastH_}${S.share ? shareHTML() : ''}</div>`;
+  renderStage.key = pageKey();
+  const ns = st.querySelector('.scr'); if (ns && same && !S.item) ns.scrollTop = top;
+  if (inId) { const nf = st.querySelector(`[data-in="${inId}"]`); if (nf) { nf.focus(); try { nf.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
+  markTarget();
+}
+
+/* ---------- Actions inside the pretend iPhone ---------- */
+const stage = document.getElementById('stage');
+stage.addEventListener('input', ev => {
+  const k = ev.target.dataset.in; if (!k) return; const v = ev.target.value;
+  if (k === 'fq') { S.fq = v; renderStage(); if (v.trim().length >= 2) emit('searched', v); }
+  else if (k === 'mtext') { S.mtext = v; if (v.trim()) emit('mark-typed', v); }
+  else if (k === 'mtime') S.mtime = v;
+  else if (k === 'addtext') { S.addText = v; if (v.trim()) emit('add-typed', v); }
+});
+stage.addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter') return; const k = ev.target.dataset && ev.target.dataset.in;
+  if (k === 'mtext') act('mark-add'); else if (k === 'fq') ev.target.blur();
+});
+stage.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-act]'); if (!el) return;
+  if (el.dataset.act === 'how' || el.closest('.wl-pic') && el.classList.contains('wl-len') && el.dataset.act === 'how') { ev.stopPropagation(); }
+  act(el.dataset.act, el.dataset.id, el);
+});
+function openItem(id) { S.item = id; S.mtext = S.mtext; renderStage(); emit('open-item', id); }
+function act(a, id, el) {
+  const v = id ? vOf(id) : null;
+  switch (a) {
+    case 'soon': soon(); break;
+    case 'tab': S.tab = id; S.item = null; S.topic = null; renderStage(); emit('tab', id); break;
+    case 'bucket': S.bucket = id; S.shortsOnly = false; S.plan = null; renderStage(); emit('bucket', id); break;
+    case 'shorts': S.shortsOnly = !S.shortsOnly; S.plan = null; renderStage(); break;
+    case 'tog-pill': S.togetherOnly = !S.togetherOnly; S.plan = null; renderStage(); break;
+    case 'how': toast('Practice copy: you would type the minutes here.'); break;
+    case 'open': openItem(id); break;
+    case 'item-close': S.item = null; renderStage(); break;
+    case 'pick': { const i = S.picked.indexOf(id); if (i >= 0) S.picked.splice(i, 1); else S.picked.push(id); renderStage(); break; }
+    case 'pin': v.pin = !v.pin; renderStage(); emit('pin', v.pin); break;
+    case 'pair': v.together = !v.together; renderStage(); emit('together', v.together); break;
+    case 'keep': v.kept = true; renderStage(); emit('keep'); break;
+    case 'bin': S.V = S.V.filter(x => x.id !== id); if (id === 'n') S.added = false; renderStage(); break;
+    case 'watched': { const was = v.watched; v.watched = 0; renderStage(); toast(doneWord(v), () => { v.watched = was; }); emit('watched', id); break; }
+    case 'item-done': { v.watched = 0; S.item = null; renderStage(); toast(doneWord(v), () => { v.watched = null; }); emit('watched', id); break; }
+    case 'unwatch': { const was = v.watched; v.watched = null; renderStage(); toast('Unwatched — back on Watch', () => { v.watched = was; }); emit('unwatched', id); break; }
+    case 'undo': if (S.toastUndo) { S.toastUndo(); S.toast = ''; S.toastUndo = null; renderStage(); } break;
+    case 'copy': toast('Copied'); break;
+    case 'add-open': S.addSheet = true; renderStage(); emit('add-open'); break;
+    case 'add-close': S.addSheet = false; renderStage(); break;
+    case 'add-go': if (S.addText.trim()) { S.addSheet = false; S.added = true; S.addText = ''; renderStage(); emit('added'); } else toast('Paste a link first.'); break;
+    case 'plan-pill': if (S.plan) { S.plan = null; renderStage(); } else { S.planSheet = true; renderStage(); emit('plan-open'); } break;
+    case 'plan-close': S.planSheet = false; renderStage(); break;
+    case 'plan-clear': S.plan = null; renderStage(); break;
+    case 'budget': S.budget = +id; renderStage(); break;
+    case 'plan-show': S.plan = (PLANS[S.budget] || []).slice(); S.planSheet = false; renderStage(); emit('plan-shown'); break;
+    case 'yt-share': S.share = 'panel'; renderStage(); emit('yt-share'); break;
+    case 'yt-more': S.share = 'sys'; renderStage(); emit('yt-more'); break;
+    case 'sheet-wl': S.share = 'saved'; S.added = true; renderStage(); emit('saved'); later(() => { S.share = null; S.tab = 'watch'; renderStage(); }, 1300); break;
+    case 'jump': toast('The video jumps to ' + clk(+id) + '.'); emit('jump', +id); break;
+    case 'mark-add': { const v2 = vOf(S.item); if (!S.mtext.trim()) { toast('Write what is worth keeping first.'); break; }
+      let sec = null; if (isTimed(v2)) { const t = S.mtime.trim(); if (t) { const p = t.split(':').map(Number); sec = p.length === 2 ? p[0] * 60 + p[1] : p[0] * 60; if (isNaN(sec)) { toast('That time is not one I can read — try 12:34, or 12 for twelve minutes.'); break; } } else sec = 200; }
+      v2.marks.push({ sec, text: S.mtext.trim() }); S.mtext = ''; S.mtime = ''; renderStage(); emit('marked'); break; }
+    case 'learn-go': S.learn = true; renderStage(); emit('learn'); break;
+    case 'review-open': S.review = { i: 0 }; renderStage(); emit('review-open'); break;
+    case 'review-remember': { const n = []; S.V.forEach(x => x.marks.forEach(m => { if (m.due) n.push(m); })); const i = S.review.i; n[i].due = false; S.review.i = 0; S.review.done = (S.review.done || 0) + 1; if (!S.V.some(x => x.marks.some(m => m.due))) { S.review = { i: 0, fin: true }; } renderStage(); emit('remembered'); break; }
+    case 'review-again': S.review = null; renderStage(); break;
+    case 'review-close': S.review = null; renderStage(); break;
+    case 'topic': S.topic = id; renderStage(); emit('topic', id); break;
+    case 'topic-back': S.topic = null; renderStage(); break;
+    case 'find-clear': S.fq = ''; renderStage(); break;
+    case 'save-search': S.saves.push(S.fq.trim()); renderStage(); emit('saved-search'); break;
+    case 'saved-run': S.fq = id; renderStage(); break;
+    case 'fplace': S.fplace = id; renderStage(); break;
+    case 'fnotes': S.fnotes = !S.fnotes; renderStage(); break;
+    case 'link-open': S.linkPick = true; renderStage(); emit('link-open'); break;
+    case 'link-close': S.linkPick = false; renderStage(); break;
+    case 'link-to': (S.links[S.item] = S.links[S.item] || []).push(id); S.linkPick = false; renderStage(); emit('linked', id); break;
+    case 'unlink': S.links[S.item] = (S.links[S.item] || []).filter(x => x !== id); renderStage(); break;
+    case 'export': S.report = 'Nothing new to write'; renderStage(); emit('export'); break;
+  }
+}
+
+/* ---------- Lessons (see, try, check). Every step's setup does a full reset of what that step needs. ---------- */
+const withNew = o => set(Object.assign({ added: true }, o || {}));
+const LESSONS = [
+  { title: 'Saving things', icon: 'share', steps: [
+    { kind: 'look', head: 'Watch', text: 'The app opens on Watch: the list of what is waiting, with "6 · 1 h 42 min" beside the heading. Under "I have" you pick the time you have: 5 min, 20 min, An hour or Everything, and only what fits is shown. Each card is a video or an article. The green Add button is at the bottom.', target: 'buckets', setup: () => set({}) },
+    { kind: 'look', head: 'Five tabs, five colours', text: 'Watch is green, Library ochre, Topics purple, Find blue and Settings slate. The tab you are on is lit with a line along its top, and everything on the screen wears its colour, even a card you open from there. The number on Watch is how many things are waiting.', target: 'tabbar', setup: () => set({}) },
+    { kind: 'try', head: 'Share from YouTube', text: 'You are watching a video in YouTube. Tap "Share" under it.', target: 'yt-share', setup: () => set({ share: 'yt' }), wait: 'yt-share', ok: 'YouTube shows its own panel with a row of apps first.' },
+    { kind: 'try', head: 'Tap More', text: 'YouTube’s own panel hides the phone’s share sheet. Scroll the row of apps to the end and tap "More".', target: 'yt-more', setup: () => set({ share: 'panel' }), wait: 'yt-more', ok: 'Now the phone’s own share sheet is open.' },
+    { kind: 'try', head: 'Tap WatchLater', text: 'Tap "WatchLater".', target: 'sheet-wl', setup: () => set({ share: 'sys' }), wait: 'saved', ok: 'A small "Saved to WatchLater" shows and you are back in YouTube. The video is on your list before you open the app, and on your other devices too. The first time, if WatchLater is missing from the row, tap More at the end of the app row and switch it on.' },
+    { kind: 'look', head: 'A card with no title yet', text: 'The new card shows the link and an amber "How long?" tag. The title and length are filled in the next time the app opens. You can tap "How long?" and type the minutes yourself. Safari and other apps work the same way: Share, then WatchLater. For an article the app reads the title, site, picture and summary, and works out how many minutes it takes to read.', target: 'card-n', setup: () => withNew({}) },
+    { kind: 'try', head: 'The Add button', text: 'Tap "Add".', target: 'add-btn', setup: () => set({}), wait: 'add-open', ok: 'Paste one link, a window of links, or a playlist link and tap Add. A playlist adds every video in it, in order. On the Mac there is also "Take Safari’s page".' },
+    { kind: 'check', head: 'Quick check', text: 'In YouTube’s share panel you do not see WatchLater. What do you do?', answers: ['Scroll the row to the end, tap More, then WatchLater', 'Open WatchLater first and paste the link', 'Tap Copy link and wait'], right: 0, ok: 'Right: "Share, More, WatchLater". The Add sheet reminds you of it.', setup: () => set({ share: 'panel' }) },
+  ]},
+  { title: 'Choosing what to watch', icon: 'clock', steps: [
+    { kind: 'try', head: 'I have 20 minutes', text: 'Tap "20 min" under "I have".', target: 'b-twenty', setup: () => set({}), wait: 'bucket', when: d => d === 'twenty', ok: 'Only what fits in 20 minutes is shown. The small number on each pill is how many fit. "An hour" is a longer slot and "Everything" shows all.' },
+    { kind: 'look', head: 'A card', text: 'The length sits in the corner of the picture. Then the title, the channel (tap it to see only that channel), a line for a note, tags and "Saved 3 days ago". Three round buttons on the picture: the tick (top left) picks a card for a group action, the pin (top right) keeps it at the top, the two heads (bottom left) mean Together. Under the card: Watched, the tag button and the red bin.', target: 'card-a', setup: () => set({}) },
+    { kind: 'try', head: 'Pin a card', text: 'Tap the pin on "Why we sleep badly in hotels".', target: 'pin-c', setup: () => set({}), wait: 'pin', when: d => d === true, ok: 'The card gets a green edge and stays at the top of the list.' },
+    { kind: 'try', head: 'Plan an evening', text: 'Tap "Plan an evening", then "Show these".', target: 'plan-pill', setup: () => set({}), on: { 'plan-open': 'plan-show' }, wait: 'plan-shown', ok: 'The app picks a set that fills your time as closely as it can: "An evening of 2: 34 min." "Open as one playlist" plays them in a row, on the phone, the Mac or the television. "Try another" gives a different set.' },
+    { kind: 'try', head: 'Watch it together', text: 'Tap the two heads on "Sourdough for beginners".', target: 'pair-b', setup: () => set({}), wait: 'together', when: d => d === true, ok: 'The heads turn purple and a purple "Together" pill appears. Tap it, and "Copy the link" gives one link that plays every Together video in order.' },
+    { kind: 'look', head: 'Cards that ask something', text: 'An amber edge and "Three months. Still?" means the video has waited three months: choose Keep, or the red bin. "SHORT" (purple) marks a clip of a minute or less: it stays out of the timed slots and has its own "Shorts" pill. "GONE?" in red means the video seems to have been taken down. "Did you finish it?" appears after you opened a video: Yes or Not yet.', target: 'stale-e', setup: () => set({}) },
+    { kind: 'check', head: 'Quick check', text: 'A video is 25 minutes long. Which "I have" pills show it?', answers: ['An hour and Everything', '20 min and An hour', 'Only Everything'], right: 0, ok: 'Right: 25 minutes is more than 20, so it is not under "20 min".', setup: () => set({}) },
+  ]},
+  { title: 'Marks and notes', icon: 'pen', steps: [
+    { kind: 'try', head: 'Open a card', text: 'Tap the title "How to build a cold frame in a weekend".', target: 'title-a', setup: () => set({}), wait: 'open-item', ok: 'The card opens on its own page, in the colour of the tab you came from.' },
+    { kind: 'look', head: 'A card’s page', text: 'At the top the kind of thing ("VIDEO") and a cross to close. The video plays right here, so you can write while you watch (a few videos only play on YouTube; then there is a button for that). Below it: the title and channel, then "Mark a moment", Marks, What was said, Learn, Notes, Connected and Tags. On a Mac the page goes side by side in a wide window.', target: 'media', setup: () => set({ item: 'a' }) },
+    { kind: 'try', head: 'Write what is worth keeping', text: 'Type "angle the lid about 30 degrees" in the box that says "What is worth keeping here?".', target: 'mark-text', setup: () => set({ item: 'a' }), wait: 'mark-typed', robot: { type: 'type', value: 'angle the lid about 30 degrees' }, ok: 'Leave the time box empty and the mark takes the second the video is at. Or type a time yourself: 12:34, or just 12 for twelve minutes.' },
+    { kind: 'try', head: 'Mark it', text: 'Tap "Mark".', target: 'mark-add', setup: () => set({ item: 'a', mtext: 'angle the lid about 30 degrees' }), wait: 'marked', ok: 'A mark appears under "Marks · 1" with its time. On an article the same box is "Keep a quote or a thought".' },
+    { kind: 'try', head: 'Jump back', text: 'Tap the time on the mark.', target: 'mark-jump-0', setup: () => { set({ item: 'a' }); S.V[0].marks.push({ sec: 200, text: 'angle the lid about 30 degrees' }); }, wait: 'jump', ok: 'The video jumps to that second. Tap the words to change them; the red bin removes a mark, and Undo brings it back.' },
+    { kind: 'look', head: 'Notes and what was said', text: 'Notes holds a longer note, in plain text; # makes a heading and - a list. It saves by itself as you type. "What was said" lists the whole transcript: tap a time to go there, and Keep turns a line into a mark. Tags are your own words; each tag becomes a topic.', target: 'notes', setup: () => set({ item: 'a' }) },
+    { kind: 'try', head: 'Done with it', text: 'Tap "Watched — into the Library".', target: 'item-done', setup: () => set({ item: 'a' }), wait: 'watched', ok: 'The page closes and the card moves to the Library with its marks and notes. A short message says "Watched" ("Read" for an article) and offers Undo.' },
+    { kind: 'check', head: 'Quick check', text: 'The video is playing and you tap Mark with the time box empty. What time does the mark get?', answers: ['The second the video is at', '0:00', 'The length of the video'], right: 0, ok: 'Right. Under the Mark button it says: "Empty time = the second the video is at".', setup: () => set({ item: 'a' }) },
+  ]},
+  { title: 'The Library', icon: 'book', steps: [
+    { kind: 'try', head: 'Open the Library', text: 'Tap "Library".', target: 'tab-library', setup: () => set({}), wait: 'tab', when: d => d === 'library', ok: 'The Library turns ochre. Everything you ticked as Watched or Read is here, with its marks and notes.' },
+    { kind: 'look', head: 'What is in the Library', text: 'The heading shows how many cards and marks you have: "3 · 5 marks". Cards are grouped as This week, This month and Earlier. "With notes" shows only the cards you wrote something about. The filled tick on the right of each card marks it unwatched again. "Look again" brings old marks back to you.', target: 'review-card', setup: () => set({ tab: 'library' }) },
+    { kind: 'try', head: 'Look again', text: 'Tap "Start", then "I remember".', target: 'review-start', setup: () => set({ tab: 'library' }), on: { 'review-open': 'review-remember' }, wait: 'remembered', ok: 'A mark you wrote comes back, a few a day. "I remember" sends it further off each time: three days, a week, three weeks, two months, half a year. "Again" brings it back tomorrow.' },
+    { kind: 'try', head: 'Unwatch a card', text: 'You want to watch "Open-water swimming: sighting basics" again. Tap the filled tick on its right.', target: 'untick-l1', setup: () => set({ tab: 'library' }), wait: 'unwatched', ok: 'It leaves the Library and waits on Watch, with its marks and notes kept. The message says "Unwatched — back on Watch" with Undo.' },
+    { kind: 'check', head: 'Quick check', text: 'You unwatch a card by mistake and tap Undo. Which day does the Library show?', answers: ['The day you first watched it, not today', 'Today', 'The day you saved it'], right: 0, ok: 'Right. Undo puts the card back with its original date.', setup: () => set({ tab: 'library' }) },
+  ]},
+  { title: 'Topics, Find and links', icon: 'search', steps: [
+    { kind: 'try', head: 'Topics', text: 'Tap "Topics".', target: 'tab-topics', setup: () => set({}), wait: 'tab', when: d => d === 'topics', ok: 'Topics turns purple.' },
+    { kind: 'look', head: 'A tag is a topic', text: 'Every tag you give a card becomes a topic. Each topic shows four small pictures, its name, what is in it ("1 video · 2 marks") and, in purple, how many are still waiting. Tap one to see its cards, and "Find more on YouTube" to look for more on the same thing.', target: 'topic-garden', setup: () => set({ tab: 'topics' }) },
+    { kind: 'try', head: 'Search what was said', text: 'In Find, type "lid".', target: 'find-field', setup: () => set({ tab: 'find' }), wait: 'searched', robot: { type: 'type', value: 'lid' }, ok: 'The result says where the words were found: "said 3:20" is a spoken line, and the video opens at that moment. Others say "note", "tag", "by" (channel), "mark" or "about". Type two letters or more; accents do not matter.' },
+    { kind: 'try', head: 'Save the search', text: 'Tap "Save this search".', target: 'save-search', setup: () => set({ tab: 'find', fq: 'lid' }), wait: 'saved-search', ok: 'It becomes a chip at the top of Find, on both devices. Tap the chip to run it again; while it is chosen, a red cross removes it.' },
+    { kind: 'try', head: 'Connect two cards', text: 'On this card, tap "Link to…" and choose "Sourdough for beginners".', target: 'link-add', setup: () => set({ item: 'a' }), on: { 'link-open': 'link-pick-b' }, wait: 'linked', ok: 'Under Connected the other card shows with an arrow. The other card shows the link too, because you only make it once. Writing [[a card’s title]] in a note links as well.' },
+    { kind: 'check', head: 'Quick check', text: 'In Connected, a card has the arrow "←". What does it mean?', answers: ['That card links to this one', 'This card links to that one', 'They link both ways'], right: 0, ok: 'Right: → is a link from this card, ← one to it, ↔ both ways.', setup: () => set({ item: 'a' }) },
+  ]},
+  { title: 'Learn, Obsidian and signs', icon: 'flag', steps: [
+    { kind: 'look', head: 'Learn', text: 'On a video’s page, "Summarise" makes a short summary, key points and questions to check yourself. Apple Intelligence does it on your device from what was said, and nothing leaves it. The questions hide their answers until you tap. It can get things wrong: the subtitles are there to check. It needs the video’s subtitles, which the app collects quietly while it is open.', target: 'learn', setup: () => set({ item: 'a' }) },
+    { kind: 'try', head: 'Export to Obsidian', text: 'You have chosen your vault and exported before. Tap "Export to Obsidian" again.', target: 'export-row', setup: () => set({ tab: 'settings', vault: true }), wait: 'export', ok: 'Only what changed is written. When nothing changed, it says "Nothing new to write" and the folder is left completely still.' },
+    { kind: 'look', head: 'What goes into Obsidian', text: 'A folder called WatchLater in your vault: a note per card, a note per topic and an index. Marks become times that open YouTube at that second, and connected cards become [[links]]. A note you change in Obsidian is never replaced, and nothing is ever deleted.', target: 'obsidian-note', setup: () => set({ tab: 'settings', vault: true, report: 'Nothing new to write' }) },
+    { kind: 'look', head: 'Signs in this app', text: 'Each tab has its own colour, and a card you open keeps the colour you came from. Green number on Watch: how many are waiting. Purple: Together. Amber: a decision for you ("How long?", "Three months. Still?"). Red: remove or a problem (the bin, "GONE?", the cross that removes a link or a saved search). A filled tick on a Library card: tap to unwatch. A pencil with "3 marks · notes": you wrote something. A time chip with a triangle: tap to jump there; a coloured bar instead: a quote on an article.', target: 'tabbar', setup: () => set({}) },
+    { kind: 'check', head: 'Quick check', text: 'A card has an amber edge and says "Three months. Still?". What can you do?', answers: ['Keep it, or bin it', 'Nothing: it goes away by itself', 'Mark it Together'], right: 0, ok: 'Right. The bin can be undone for a few seconds; on the other device the card simply disappears.', setup: () => set({}) },
+  ]},
+];
+
+/* ---------- Tour engine (reusable) ---------- */
+let ci = 0, si = 0, solved = false, targetOff = false;
+const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
+let doneChapters = new Set(JSON.parse(store.get(APP.key + '-done') || '[]'));
+
+function emit(name, data) {
+  const st = LESSONS[ci]?.steps[si]; if (!st || solved || st.kind !== 'try') return;
+  if (st.on && st.on[name]) { markTarget(st.on[name]); }
+  if ((st.wait === name || st.alt === name) && (!st.when || st.when(data))) succeed(st.ok);
+}
+function succeed(msg) {
+  solved = true; targetOff = true; const fb = document.getElementById('fb'); if (fb) { fb.textContent = '✓ ' + msg; fb.className = 'feedback'; }
+  const nx = document.getElementById('next'); if (nx) { nx.disabled = false; nx.focus({ preventScroll: true }); }
+  markTarget();
+}
+let curTarget = null;
+function markTarget(t) {
+  if (t !== undefined) curTarget = t;
+  document.querySelectorAll('.target').forEach(e => e.classList.remove('target'));
+  if (!curTarget || targetOff) return;
+  const q = n => document.querySelector(`#stage [data-t="${CSS.escape(n)}"]`);
+  // If the thing to tap is out of sight (a stray tap closed a page), point at the way back to it.
+  const first = LESSONS[ci] && LESSONS[ci].steps[si] && LESSONS[ci].steps[si].target;
+  const el = q(curTarget) || (first && first !== curTarget ? q(first) : null) || (APP.fallback ? q(APP.fallback()) : null);
+  if (el) {
+    el.classList.add('target');
+    const sc = el.closest('.scr');
+    if (sc) { const r = el.getBoundingClientRect(), s = sc.getBoundingClientRect(), k = document.getElementById('stagebox').clientWidth / 390;
+      if (r.top < s.top + 40 * k || r.bottom > s.bottom - 110 * k) sc.scrollTop += (r.top - s.top - 120 * k) / k; }
+  }
+}
+function renderRail() {
+  const total = LESSONS.reduce((n, l) => n + l.steps.length, 0);
+  const before = LESSONS.slice(0, ci).reduce((n, l) => n + l.steps.length, 0) + si;
+  document.getElementById('rail').innerHTML = `<div class="brand"><span class="logo">${icon(APP.logo)}</span><div><h1>${APP.name}</h1><small>Learn the app in about 15 minutes</small></div></div>
+    ${LESSONS.map((l, i) => `<button class="chap ${i === ci ? 'cur' : ''} ${doneChapters.has(i) ? 'done' : ''}" data-ch="${i}">${icon(l.icon)}<span>${l.title}</span><span class="n">${doneChapters.has(i) ? '✓' : l.steps.length + ' steps'}</span></button>`).join('')}
+    <button class="chap ${ci === LESSONS.length ? 'cur' : ''}" data-ch="${LESSONS.length}">${icon('phone')}<span>Now on your iPhone</span></button>
+    <div class="bar"><i style="width:${Math.round(100 * Math.min(before, total) / total)}%"></i></div>
+    <p class="railnote">Practice copy, nothing changes in your real app. Written for ${APP.written}.</p>`;
+}
+document.getElementById('rail').addEventListener('click', e => { const b = e.target.closest('[data-ch]'); if (b) goChapter(+b.dataset.ch); });
+
+function goChapter(i) {
+  ci = i; si = 0; clearTimers(); S = START();
+  const L = LESSONS[i]; if (L && L.setup) L.setup();
+  renderStep();
+}
+function renderStep() {
+  renderRail();
+  const coach = document.getElementById('coach'), fin = document.getElementById('finish');
+  if (ci >= LESSONS.length) { renderFinish(); coach.hidden = true; return; }
+  coach.hidden = false; fin.hidden = true;
+  const L = LESSONS[ci], st = L.steps[si];
+  solved = st.kind === 'look'; targetOff = false;
+  clearTimers(); clearTimeout(toastH);
+  if (st.setup) st.setup();
+  S.toast = S.toastAct ? S.toast : '';
+  const kindName = { look: 'Look', try: 'Try it', check: 'Check' }[st.kind];
+  coach.innerHTML = `<div class="eyebrow">${icon(L.icon)} ${esc(L.title)} <span class="kind">· ${kindName} · step ${si + 1} of ${L.steps.length}</span></div>
+    <div><h2>${esc(st.head)}</h2><p>${esc(st.text)}</p>${st.hint ? `<p style="color:var(--muted);font-size:13px">${esc(st.hint)}</p>` : ''}</div>
+    <div class="btns">${ci + si > 0 ? '<button class="btn ghost" id="back">Back</button>' : ''}<button class="btn main-b" id="next" ${solved ? '' : 'disabled'}>${si === L.steps.length - 1 ? 'Finish chapter' : 'Next'}</button></div>
+    ${st.kind === 'check' ? `<div class="answers">${st.answers.map((a, i) => `<button class="ans" data-a="${i}">${esc(a)}</button>`).join('')}</div>` : ''}
+    <p class="feedback" id="fb"></p>`;
+  curTarget = st.target || null;
+  renderStage();
+  if (st.kind === 'check') coach.querySelectorAll('.ans').forEach(b => b.onclick = () => {
+    const fb = document.getElementById('fb');
+    if (+b.dataset.a === st.right) { coach.querySelectorAll('.ans').forEach(x => x.disabled = true); b.classList.add('right'); succeed(st.ok); }
+    else { b.classList.add('wrong'); fb.textContent = 'Not quite. Try another answer.'; fb.className = 'feedback no'; }
+  });
+  document.getElementById('next').onclick = next;
+  const bk = document.getElementById('back'); if (bk) bk.onclick = back;
+}
+function next() {
+  const L = LESSONS[ci];
+  if (si < L.steps.length - 1) { si++; renderStep(); return; }
+  doneChapters.add(ci); store.set(APP.key + '-done', JSON.stringify([...doneChapters]));
+  goChapter(ci + 1);
+}
+function back() { if (si > 0) { si--; renderStep(); } else if (ci > 0) { goChapter(ci - 1); } }
+
+function renderFinish() {
+  const fin = document.getElementById('finish'); fin.hidden = false;
+  clearTimers(); S = START(); curTarget = null; renderStage();
+  const items = APP.finish;
+  let ticks = JSON.parse(store.get(APP.key + '-real') || '[]');
+  fin.innerHTML = `<h3>Now on your iPhone</h3>${items.map((t, i) => `<label><input type="checkbox" id="real-${i}" ${ticks.includes(i) ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn main-b" id="again">Start the tour again</button></div>`;
+  fin.querySelectorAll('input').forEach((c, i) => c.onchange = () => { ticks = ticks.filter(x => x !== i); if (c.checked) ticks.push(i); store.set(APP.key + '-real', JSON.stringify(ticks)); });
+  document.getElementById('again').onclick = () => goChapter(0);
+}
+
+/* Fit the 390 x 760 pretend iPhone into its box */
+function fit() { const box = document.getElementById('stagebox'); document.getElementById('stage').style.transform = `scale(${box.clientWidth / 390})`; }
+new ResizeObserver(fit).observe(document.getElementById('stagebox'));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && APP.escape) APP.escape();
+  if (e.key === 'Enter' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON') { const n = document.getElementById('next'); if (n && !n.disabled && document.activeElement !== n) n.click(); }
+});
+goChapter(0); fit();
+</script>
