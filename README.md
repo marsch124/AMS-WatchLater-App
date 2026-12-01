@@ -72,3 +72,6 @@ accessibility value "vault still" / "vault touched" (UI test 8).
 The old web app (Node engine on :7821, Dock/Raycast applets, iCloud drop folder)
 was retired on 2026-09-28: folder `Legacy/AMS WatchLater (web app)`, GitHub repo
 `AMS-WatchLater` archived. Nothing was left in it that this app does not have.
+
+## Version 0.9.2 (1 Dec 2026): the Mac file name
+The Mac app's file is named "AMS WatchLater.app" (PRODUCT_NAME, with a space). Module and executable keep the name AMSWatchLater; bundle ids, the iCloud list, settings and the iPhone name are unchanged. What's new has a 0.9.2 entry.

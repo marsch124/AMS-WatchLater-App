@@ -24,6 +24,12 @@ enum Guide {
 
     /// Newest first. Every release adds an entry — never edits an old one.
     static let releases: [Release] = [
+        Release(version: "0.9.2", date: "2026-12-01",
+                headline: "A tidier name on the Mac",
+                lines: [
+                    "On the Mac, the app's file is now called “AMS WatchLater” with a space, like your other apps, so Finder, Alfred and Spotlight show it that way. Before, it was “AMSWatchLater”, all joined.",
+                    "Nothing else changes: your list, your notes, your settings and the name on the iPhone stay the same.",
+                ]),
         Release(version: "0.9.1", date: "2026-11-04",
                 headline: "Tidier notes in Obsidian",
                 lines: [
