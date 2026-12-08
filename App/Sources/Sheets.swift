@@ -170,6 +170,10 @@ struct GuideSheet: View {
         switch page {
         case .how:
             SheetFrame(title: "How it works", closeIdentifier: "wl-guide-close") {
+                // 0.9.3: the first line opens the course (a practice screen in the browser).
+                Link("Course: learn it with a practice screen", destination: URL(string: "https://claude.ai/artifact/P5Mv3cJ29Rzfr8tDxLEWzD")!)
+                    .font(.system(size: 17, weight: .semibold)).foregroundStyle(Paper.accentInk)
+                    .accessibilityIdentifier("guide-course")
                 ForEach(Guide.howItWorks, id: \.0) { h, body in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(h).font(.system(size: 17, weight: .semibold)).foregroundStyle(Paper.accentInk)

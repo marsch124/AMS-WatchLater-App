@@ -24,6 +24,12 @@ enum Guide {
 
     /// Newest first. Every release adds an entry — never edits an old one.
     static let releases: [Release] = [
+        Release(version: "0.9.3", date: "2026-12-08",
+                headline: "A line that opens the course",
+                lines: [
+                    "How it works now starts with a line, “Course: learn it with a practice screen”, that opens this app's course in the browser. Before, the guide began with its first part. Now you tap the first line and a practice screen opens where you try every part without touching your own list.",
+                    "Nothing else changes: your list, your notes and your settings stay the same.",
+                ]),
         Release(version: "0.9.2", date: "2026-12-01",
                 headline: "A tidier name on the Mac",
                 lines: [
