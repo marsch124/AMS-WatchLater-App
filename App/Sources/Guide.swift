@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// The app's own story: what changed, and how it works. One list, read by the
 /// version pill and by the guide, so they can never disagree.
@@ -24,6 +24,19 @@ enum Guide {
 
     /// Newest first. Every release adds an entry — never edits an old one.
     static let releases: [Release] = [
+        Release(version: "0.10", date: "2026-12-15",
+                headline: "Clearer marks, and How it works with pictures",
+                lines: [
+                    "Pick a card: the round button in the picture's top-left corner is now an empty circle that fills when you pick the card, with the word Pick beside it. Before, it was a tick — the same mark as Watched.",
+                    "The three corner buttons on a card's picture now carry their words: Pick, Pin and Together. Before, they were three round icons with no words.",
+                    "A tick now means one thing only: Watched (or Read). In the Library, the filled tick on each row is now a small button that says Unwatch (Unread for an article); it does the same as before — sends the card back to Watch with its marks and notes. Copying a link no longer shows a tick, only the word Copied.",
+                    "SHORT now has a grey badge of its own, beside the length in the picture's bottom-right corner. Before, it was purple, the same colour as Together, and sat in the top-left corner.",
+                    "Together has its own colour now, pink, on the corner button, the Together pill and the Together bar. Before, it was the same purple as the Topics tab.",
+                    "How it works is rebuilt: 8 parts with a picture of the real screen (day and night, invented examples) and 7 parts of short lines — 15 parts in all, each line one sentence. Before, it was 26 parts of paragraphs. Numbered circles on a picture match the numbered lines; tap a picture to see it bigger.",
+                    "New in How it works: Signs in this app — 16 marks and colours, each with what it means.",
+                    "Every detail the old paragraphs held is kept in the app's written description (docs/spec.md).",
+                    "Behind the scenes: the step that hands a new build to your TestFlight group was refused by Apple last time (0.9.3 never reached you); it now uses the way Apple accepts, and each build now carries a What to Test note.",
+                ]),
         Release(version: "0.9.3", date: "2026-12-08",
                 headline: "A line that opens the course",
                 lines: [
@@ -137,58 +150,139 @@ enum Guide {
         "Safari and other apps: Share, then WatchLater. Articles and any page work the same way.",
     ]
 
-    static let howItWorks: [(String, String)] = [
-        ("What it is for",
-         "A list of things you mean to watch or read — YouTube videos, articles, podcasts, any page — sorted by the time you have, not by the date you saved them. Choose 5 min, 20 min or An hour and only what fits is shown. What you have been through moves to the Library, with everything you wrote about it."),
-        ("Getting around",
-         "Five tabs along the bottom, each with its own colour. Watch (green) is the list of what is waiting. Library (ochre) is what you have watched or read. Topics (purple) gathers things by tag. Find (blue) searches everything. Settings (slate) is your data and this guide. A card you open keeps the colour of the tab you opened it from."),
-        ("Library",
-         "Tick Watched or Read and a card moves here, keeping its marks and notes. It is grouped into this week, this month and earlier; With notes shows only the cards you wrote something about. The filled tick on the right of each card marks it unwatched (or unread) again: it goes back to Watch, keeping its marks and notes, and Undo puts it back in the Library."),
-        ("Topics",
-         "Give a card a tag (on its page, or with the tag button on the card) and the tag becomes a topic. A topic shows what is still waiting and what is already in the Library. Linking notes to each other comes in a later version."),
-        ("Find",
-         "Type two letters or more. Find looks in titles, channels, tags, your marks, your notes and what was said in the videos, and ignores accents. Each result says where it found the words; a mark or a spoken line shows its time, and tapping the result opens the video at that moment. The pills under the search narrow it down: Everywhere, Waiting or Library, a kind, With notes."),
-        ("Saved searches",
-         "Save this search keeps what you typed as a chip at the top of Find, on both devices. Tap a chip to run it again. While it is chosen, a small red cross removes it; Undo brings it back."),
-        ("What was said",
-         "YouTube only gives subtitles to its own player, so the app plays each video once in a tiny, silent, invisible player with subtitles on and keeps the text. It does this by itself, one video at a time, while the app is open — the list does not change. Videos without subtitles are tried again after a week. The text is kept beside your list in iCloud, so the other device has it too. Settings › What was said shows how many videos have it; tap it to look again now."),
-        ("Obsidian",
-         "Settings › Obsidian vault: choose the vault folder once on each device (the Mac and the iPhone each remember their own). Export to Obsidian writes a folder called WatchLater in it: a note per card — link, channel, dates and tags at the top, then the summary, key points, questions, marks (each a link to that second in the video), your notes and the connected cards — plus a note per topic and an index called WatchLater. Export again whenever you like: only what changed is written, and when nothing changed the folder is not touched at all. Titles with [brackets] show plainly in the note's heading. A note you have changed in Obsidian is left as it is, and the app never deletes anything. Send to Obsidian on a card's page sends just that card."),
-        ("Spreadsheet and files",
-         "Spreadsheet writes every card as a CSV file that Numbers and Excel open. Back up now writes the whole list as watchlater.json, and Import watchlater.json reads one back — a backup, or the old app's file. Add links from a file adds every link in a text or CSV file, the same as pasting them into Add."),
-        ("Look again",
-         "Marks you wrote come back in the Library, one at a time, a few a day, starting a day after you wrote them. I remember sends a mark further off each time — three days, a week, three weeks, two months, half a year. Again brings it back tomorrow. Watch it again jumps to that moment in the video."),
-        ("Learn",
-         "On a video's page, Summarise asks Apple Intelligence — on your device, nothing leaves it — for a short summary, the key points and three or four questions, in the language the video speaks. A long video takes a minute or two: it is read in parts, and the page says which part. It needs the video's subtitles (What was said) and a device with Apple Intelligence switched on; if something is missing, the page says what under the button. The summary is kept on the card, so the other device shows it too. It can get things wrong — the subtitles are there to check. Find more on YouTube searches for the same subject."),
-        ("Connected",
-         "On a card's page, Link to… connects it with another card; the other card shows the link by itself. Writing [[the other card's title]] in the note links too. → is a link from this card, ← one to it, ↔ both ways. Tap a connected card to open it in the same page; the back button returns. The red cross removes a link you made there, and Undo brings it back. Maybe related suggests cards that share a tag, a channel or title words — Link connects them in one tap. A topic's page lists related topics: the number is how many cards they share."),
-        ("A bigger picture",
-         "On the Mac a card opens in its own window; drag a corner or use the green button to make it bigger, up to full screen. From about 960 points wide the page goes side by side: the video and your marks on the left, everything else on the right, so the picture is large while you write. YouTube's ⤢ button in the player shows the video alone, full screen; Escape comes back."),
-        ("A card's own page",
-         "Tap a card's picture or title. A video plays right on the page (a few videos only play on YouTube; then there is a button for that). Under it you can mark moments, write notes and set tags."),
-        ("Marks",
-         "Write what is worth keeping and press Mark — or the ✓ key on the phone's keyboard. With the video playing and the time box empty, the mark takes the second the video is at; or type a time — 12:34, or 12 for twelve minutes. Tap a mark's time to jump back there. On an article a mark is a quote or a thought. Tap a mark's words to change them; the red bin removes it, and Undo brings it back."),
-        ("Notes",
-         "Each card has room for a longer note. Write in plain text; # makes a heading and - a list, which is how it will look when it goes to Obsidian later. It saves by itself while you type."),
-        ("Articles, podcasts, pages",
-         "Share any page to WatchLater, or paste its link into Add. The app reads the page's own title, site, picture and summary. For an article it counts the words and works out the reading time, so it fits the time slots too. Kind pills (Videos, Articles …) appear once you have more than one kind."),
-        ("Saving from the phone",
-         "In YouTube, tap Share, then More, then WatchLater. The video is on the list before you are back in YouTube — its title and length are filled in the next time this app opens. From Safari or any other app, Share → WatchLater works the same way."),
-        ("Saving from the Mac",
-         "Press Add. \"Take Safari's page\" saves whatever Safari is showing (macOS asks once whether WatchLater may talk to Safari). Or paste one link, many links, or a playlist link — a playlist adds every video in it, in order."),
-        ("One list on both devices",
-         "The list lives in your iCloud Drive, in a folder only this app sees. Each device merges its changes into the file, so nothing one device did is lost because the other was busy. Without iCloud, the list stays on the device."),
-        ("Watching and the Library",
-         "When you come back to a video you opened, the card asks whether you finished it — one tap answers. Watched (or Read) moves a card into the Library, where it keeps its marks and notes. Mark as unwatched — the filled tick on a Library card, or the button at the bottom of its page — returns it to Watch."),
-        ("Pin, Together, Note, Tags",
-         "The pin keeps a card at the top. Together marks a video to watch with someone: the Together pill shows them all and copies one link that plays them in order, or a message with the titles. A note is a line in your own words; tags are your own words too, each becoming a filter."),
-        ("Plan an evening",
-         "Say how many minutes you have and the app picks a set from what is on screen that fills the time as closely as it can. Try another for a different set; Open as one playlist plays them in a row — on the Mac, the phone or the television."),
-        ("Shorts",
-         "A Short (or anything a minute or less) stays out of the timed slots and out of a planned evening, has its own pill, and is marked SHORT on the card."),
-        ("Three months",
-         "A video that has waited three months without being kept gets an amber edge and two buttons: Keep, or the bin. The bin can be undone for a few seconds; on the other device the card simply disappears."),
-        ("Your data",
-         "Settings shows where the list lives, imports the old app's watchlater.json, and writes a backup wherever you choose. Nothing about your list ever leaves your devices and your iCloud."),
+    // MARK: How it works (0.10: pictures + short lines; every detail of the old
+    // paragraphs is in docs/spec.md, "How it works in full")
+
+    private static func N(_ n: Int, _ t: String) -> GuideLine { GuideLine(n: n, text: t) }
+    private static func L(_ t: String) -> GuideLine { GuideLine(n: nil, text: t) }
+
+    static let parts: [GuidePart] = [
+        GuidePart(tab: .watch, title: "Watch: your list", picture: "watch", lines: [
+            N(1, "5 min, 20 min, An hour: show only what fits the time you have."),
+            N(2, "Plan an evening picks a set that fills the minutes you give it."),
+            N(3, "Each card is one thing to watch or read; tap its picture or title to open it."),
+            L("The green Add button at the bottom saves a link — pasted, shared, or Safari's page on the Mac."),
+            L("Five tabs along the bottom, each in its own colour: Watch, Library, Topics, Find, Settings."),
+        ]),
+        GuidePart(tab: .watch, title: "A card", picture: "card", lines: [
+            N(1, "Pick: the circle fills; picked cards get one bar to mark them Watched, Together or Remove at once."),
+            N(2, "Pin keeps the card at the top of the list."),
+            N(3, "Together: to watch with someone; the Together pill copies one link that plays them all."),
+            N(4, "The length; SHORT in grey beside it means a minute or less, kept out of the time slots."),
+            N(5, "Your own line about it; tap to write or change it."),
+            N(6, "Watched (Read for an article) moves the card to the Library."),
+            N(7, "The tag button gives it tags; each tag becomes a topic."),
+            N(8, "The red bin removes it; Undo brings it back for a few seconds."),
+        ]),
+        GuidePart(tab: .watch, title: "A card's own page", picture: "page", lines: [
+            N(1, "The video plays right on the page, so you can write while you watch."),
+            N(2, "Mark a moment: write what is worth keeping and press Mark — it takes the second the video is at."),
+            N(3, "Tap a mark's time to jump back there; tap its words to change them."),
+            L("Further down: Notes for anything longer, Tags, What was said, Learn and Connected."),
+        ]),
+        GuidePart(tab: .library, title: "Learn", picture: "learn", lines: [
+            N(1, "Summarise makes a short summary, key points and questions — on your device, from what was said."),
+            N(2, "The questions hide their answers until you tap them."),
+            L("It needs the video's subtitles and Apple Intelligence; if one is missing, the page says which."),
+            L("Find more on YouTube searches for more on the same subject."),
+        ]),
+        GuidePart(tab: .library, title: "Library", picture: "library", lines: [
+            N(1, "Look again brings back a few of your old marks each day."),
+            N(2, "Everything you have watched or read, grouped by when, with its marks and notes."),
+            N(3, "Unwatch (Unread for an article) sends a card back to Watch, keeping its marks and notes."),
+            L("With notes shows only the cards you wrote something about."),
+        ]),
+        GuidePart(tab: .topics, title: "Topics", picture: "topics", lines: [
+            N(1, "Every tag is a topic: tap it to see what is waiting and what is in the Library."),
+            L("A topic's page lists related topics — the ones that share cards with it."),
+        ]),
+        GuidePart(tab: .find, title: "Find", picture: "find", lines: [
+            N(1, "Type two letters or more: titles, channels, tags, your marks, your notes and what was said."),
+            N(2, "The pills narrow it down: Everywhere, Waiting or Library, a kind, With notes."),
+            N(3, "A result says where it found the words; a spoken line opens the video at that second."),
+            L("Save this search keeps it as a chip at the top, on both devices."),
+        ]),
+        GuidePart(tab: .settings, title: "Settings", picture: "settings", lines: [
+            N(1, "Your data: where the list lives, Import, and Back up now."),
+            N(2, "Obsidian and other apps: choose your vault once, then Export to Obsidian."),
+            L("About, at the bottom: this guide, and What's new with the version."),
+        ]),
+        GuidePart(tab: .watch, title: "Saving from the phone and the Mac", lines: [
+            L("Phone: in YouTube tap Share, then More, then WatchLater."),
+            L("Safari or any other app: Share, then WatchLater."),
+            L("Mac: Add, then Take Safari's page — or paste one link, many links or a playlist."),
+        ]),
+        GuidePart(tab: .watch, title: "Connected", lines: [
+            L("On a card's page, Link to… connects it with another card; both show the link."),
+            L("Writing [[another card's title]] in a note links too."),
+            L("→ is a link from this card, ← one to it, ↔ both ways."),
+            L("Maybe related suggests cards that share a tag, a channel or title words."),
+        ]),
+        GuidePart(tab: .watch, title: "What was said", lines: [
+            L("The app collects each video's subtitles by itself, one at a time, while it is open."),
+            L("Settings › What was said shows how many videos have them."),
+            L("On a card's page, tap a line's time to jump there; Keep turns it into a mark."),
+        ]),
+        GuidePart(tab: .watch, title: "Three months", lines: [
+            L("A card that waited three months gets an amber edge and asks: Keep, or the bin."),
+        ]),
+        GuidePart(tab: .settings, title: "Obsidian, spreadsheet and files", lines: [
+            L("Export to Obsidian writes a note per card, a note per topic and an index."),
+            L("Export again any time: only what changed is written, and a note you changed is left alone."),
+            L("Spreadsheet writes a CSV file for Numbers or Excel."),
+            L("Add links from a file adds every link in a text or CSV file."),
+        ]),
+        GuidePart(tab: .settings, title: "On the Mac", lines: [
+            L("A card opens in its own window; make it big and the page goes side by side."),
+            L("YouTube's ⤢ button shows the video full screen; Escape comes back."),
+        ]),
+        GuidePart(tab: .settings, title: "One list on both devices", lines: [
+            L("The list lives in your iCloud Drive, in a folder only this app sees."),
+            L("Both devices merge their changes, so nothing is lost."),
+            L("Nothing about your list leaves your devices and your iCloud."),
+        ]),
+    ]
+
+    // MARK: Signs in this app (0.10) — one meaning per mark and colour.
+
+    static let signs: [GuideSign] = [
+        GuideSign(id: "pick", meaning: "Pick this card for a bulk action; the circle fills when picked.",
+                  mark: AnyView(SignCapsule(word: "Pick", on: false) { PickMark(size: 15) })),
+        GuideSign(id: "pin", meaning: "Pinned: stays at the top of the list.",
+                  mark: AnyView(SignCapsule(word: "Pin", on: true, tint: TabTheme.watch.accent) { PinMark(size: 15, filled: true) })),
+        GuideSign(id: "together", meaning: "Together: to watch with someone. This colour means Together only.",
+                  mark: AnyView(SignCapsule(word: "Together", on: true, tint: Paper.pair) { PairMark(size: 15, filled: true) })),
+        GuideSign(id: "tick", meaning: "Watched (or Read). A tick means nothing else.",
+                  mark: AnyView(HStack(spacing: 4) { TickMark(size: 15); Text("Watched").font(.system(size: 15, weight: .medium)) }
+                    .foregroundStyle(TabTheme.watch.ink))),
+        GuideSign(id: "unwatch", meaning: "Unwatch: back to Watch, keeping marks and notes.",
+                  mark: AnyView(Text("Unwatch").font(.system(size: 15, weight: .semibold)).foregroundStyle(TabTheme.library.ink)
+                    .padding(.horizontal, 10).frame(height: 30).background(Capsule().fill(TabTheme.library.soft)))),
+        GuideSign(id: "length", meaning: "How long it takes.",
+                  mark: AnyView(SignBadge(text: "15:00", fill: Color.black.opacity(0.75)))),
+        GuideSign(id: "short", meaning: "A minute or less; kept out of the time slots.",
+                  mark: AnyView(SignBadge(text: "SHORT", fill: Paper.shortBadge))),
+        GuideSign(id: "howlong", meaning: "The length is not known yet: tap to type it.",
+                  mark: AnyView(SignBadge(text: "How long?", fill: Paper.amber))),
+        GuideSign(id: "amber", meaning: "Amber edge: waited three months — Keep or remove it.",
+                  mark: AnyView(RoundedRectangle(cornerRadius: 8).strokeBorder(Paper.amber, lineWidth: 2).frame(width: 44, height: 28))),
+        GuideSign(id: "bin", meaning: "Remove; Undo brings it back for a few seconds.",
+                  mark: AnyView(BinMark(size: 16).foregroundStyle(Paper.danger))),
+        GuideSign(id: "pencil", meaning: "What you added: marks and notes.",
+                  mark: AnyView(PencilMark().foregroundStyle(TabTheme.watch.accent))),
+        GuideSign(id: "tag", meaning: "Tags; each tag is also a topic.",
+                  mark: AnyView(TagMark().foregroundStyle(TabTheme.watch.ink))),
+        GuideSign(id: "links", meaning: "→ a link from this card, ← one to it, ↔ both ways.",
+                  mark: AnyView(Text("→  ←  ↔").font(.system(size: 17, weight: .semibold)).foregroundStyle(Paper.ink))),
+        GuideSign(id: "cross", meaning: "Close, clear, or remove a link you made.",
+                  mark: AnyView(CrossMark(size: 15).foregroundStyle(Paper.ink))),
+        GuideSign(id: "tabs", meaning: "Colours of the tabs: green Watch, ochre Library, purple Topics, blue Find, slate Settings.",
+                  mark: AnyView(HStack(spacing: 3) {
+                      ForEach([TabTheme.watch, .library, .topics, .find, .settings], id: \.accent) { t in
+                          Circle().fill(t.accent).frame(width: 14, height: 14)
+                      }
+                  })),
+        GuideSign(id: "circle", meaning: "In this guide: a numbered circle matches the line with the same number.",
+                  mark: AnyView(GuideNumber(n: 1))),
     ]
 }

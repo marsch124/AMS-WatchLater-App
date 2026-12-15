@@ -11,6 +11,7 @@
 		09401FC3885CA69979211346 /* ItemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2525D2FCE3E90BF03FC51904 /* ItemView.swift */; };
 		0EBEDD0FEE1C22CDABC683C5 /* WatchLaterCore in Frameworks */ = {isa = PBXBuildFile; productRef = BCAF7765063D12D4579EC051 /* WatchLaterCore */; };
 		252723E03656D8EB10339783 /* Sheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63E0B4F4B32FE380920F4DF5 /* Sheets.swift */; };
+		271F6517C08B4EC44614CB08 /* GuideKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19AC4FD5B1AEB03A61194089 /* GuideKit.swift */; };
 		297837F6B7EFF42C1243A57F /* WatchLaterUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 327C62CDB7E7B796936E223E /* WatchLaterUITests.swift */; };
 		32D68139595A9037894C1405 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = F75E2D37C9399475D78BCFEE /* Store.swift */; };
 		3387B873C965DF3719A637AC /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B54FCF5C85E2FDA3FFF3055 /* ShareViewController.swift */; };
@@ -23,6 +24,8 @@
 		68C1907C0E595ED46A697E95 /* WatchLaterCore in Frameworks */ = {isa = PBXBuildFile; productRef = 07BF7A568CD555AD8845B2AA /* WatchLaterCore */; };
 		7A8F244D1F101260B4C060EC /* WatchLaterApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A094773FBD6D57EE67E5AA6 /* WatchLaterApp.swift */; };
 		7D88505A1364F6EE14C263BD /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F32F578ADC46452945771CE8 /* Assets.xcassets */; };
+		7F5303BD1BBBE566E2896733 /* Guide.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1574D577E7211EE5A06A9B45 /* Guide.xcassets */; };
+		86B760E880FE6B6102D46FE6 /* guide-marks.json in Resources */ = {isa = PBXBuildFile; fileRef = 4DF00BDEFEFFF17B7CE7B937 /* guide-marks.json */; };
 		9C87666DCADF93DD3893B10D /* YouTubeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3E71EBBEB17FA9051AF8D0E /* YouTubeClient.swift */; };
 		BDD5681780064683B9F9CEF7 /* TabScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA24A9500A1476E1438F1160 /* TabScreens.swift */; };
 		BEEA5322B55849275B46AAE3 /* TranscriptFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B086522C98790536A3A462B3 /* TranscriptFetcher.swift */; };
@@ -67,12 +70,15 @@
 		06766075B19CC8604926D5A8 /* AMSWatchLater.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = AMSWatchLater.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		0B54FCF5C85E2FDA3FFF3055 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		0C5A18771B0B3E45FBA975F9 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		1574D577E7211EE5A06A9B45 /* Guide.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Guide.xcassets; sourceTree = "<group>"; };
+		19AC4FD5B1AEB03A61194089 /* GuideKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideKit.swift; sourceTree = "<group>"; };
 		22BD89B003CF118F54F5AF3E /* AMSWatchLaterShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = AMSWatchLaterShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		2525D2FCE3E90BF03FC51904 /* ItemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemView.swift; sourceTree = "<group>"; };
 		327C62CDB7E7B796936E223E /* WatchLaterUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLaterUITests.swift; sourceTree = "<group>"; };
 		35C89F614A38620B4F8A4802 /* Core */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Core; path = Core; sourceTree = SOURCE_ROOT; };
 		4156E4B940F2AEE5844202C7 /* Player.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Player.swift; sourceTree = "<group>"; };
 		4A094773FBD6D57EE67E5AA6 /* WatchLaterApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLaterApp.swift; sourceTree = "<group>"; };
+		4DF00BDEFEFFF17B7CE7B937 /* guide-marks.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "guide-marks.json"; sourceTree = "<group>"; };
 		558D91D9B5A8E0F76E126539 /* Obsidian.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Obsidian.swift; sourceTree = "<group>"; };
 		63BDC8003370226C1F5888A1 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		63E0B4F4B32FE380920F4DF5 /* Sheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sheets.swift; sourceTree = "<group>"; };
@@ -116,6 +122,7 @@
 				A00345E5BB52CA1C518444E1 /* CardView.swift */,
 				858F086709B91534488E4363 /* Glyphs.swift */,
 				BB2C7D60DEF084754F482002 /* Guide.swift */,
+				19AC4FD5B1AEB03A61194089 /* GuideKit.swift */,
 				2525D2FCE3E90BF03FC51904 /* ItemView.swift */,
 				C918B1D404B9CA17CE325B22 /* Marks.swift */,
 				558D91D9B5A8E0F76E126539 /* Obsidian.swift */,
@@ -182,6 +189,8 @@
 			isa = PBXGroup;
 			children = (
 				F32F578ADC46452945771CE8 /* Assets.xcassets */,
+				4DF00BDEFEFFF17B7CE7B937 /* guide-marks.json */,
+				1574D577E7211EE5A06A9B45 /* Guide.xcassets */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -312,6 +321,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				7D88505A1364F6EE14C263BD /* Assets.xcassets in Resources */,
+				7F5303BD1BBBE566E2896733 /* Guide.xcassets in Resources */,
+				86B760E880FE6B6102D46FE6 /* guide-marks.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -333,6 +344,7 @@
 				5AC6BB8DB85D77CD6460EC4B /* CardView.swift in Sources */,
 				F22D726748D99E1292A93363 /* Glyphs.swift in Sources */,
 				5A3C72D6F9BC7D04FE4F4EDC /* Guide.swift in Sources */,
+				271F6517C08B4EC44614CB08 /* GuideKit.swift in Sources */,
 				09401FC3885CA69979211346 /* ItemView.swift in Sources */,
 				44F2A73034F1A991AF2C382D /* Marks.swift in Sources */,
 				39267DC6D99BEB3FEDF4CBF2 /* Obsidian.swift in Sources */,
@@ -382,6 +394,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "App/Config/AMSWatchLater$(WL_ENT).entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				EXECUTABLE_NAME = AMSWatchLater;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Config/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;
@@ -390,6 +403,8 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.schabbauer.AMSWatchLater;
+				PRODUCT_MODULE_NAME = AMSWatchLater;
+				PRODUCT_NAME = "AMS WatchLater";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
 				SUPPORTS_MACCATALYST = NO;
@@ -512,7 +527,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.9.1;
+				MARKETING_VERSION = 0.10;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -578,7 +593,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.9.1;
+				MARKETING_VERSION = 0.10;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -617,6 +632,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "App/Config/AMSWatchLater$(WL_ENT).entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				EXECUTABLE_NAME = AMSWatchLater;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Config/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;
@@ -625,6 +641,8 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.schabbauer.AMSWatchLater;
+				PRODUCT_MODULE_NAME = AMSWatchLater;
+				PRODUCT_NAME = "AMS WatchLater";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
 				SUPPORTS_MACCATALYST = NO;

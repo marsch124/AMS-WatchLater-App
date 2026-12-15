@@ -105,68 +105,84 @@ struct CardView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("wl-open-\(video.id)")
 
-            if let badge = video.kind.isTimed ? Clock.badge(video.seconds)
-                                              : video.seconds.map({ "\(max(1, $0 / 60)) min read" }) {
-                Text(badge).font(Type.badge).foregroundStyle(.white)
-                    .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.75)))
-                    .padding(8)
-                    .accessibilityIdentifier("wl-length-\(video.id)")
-            } else {
-                Button { lengthDraft = ""; askingLength = true } label: {
-                    Text("How long?").font(Type.badge).foregroundStyle(Paper.onAccent)
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Paper.amber))
-                        .padding(8)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("wl-asklength-\(video.id)")
-                .alert("About how long is it?", isPresented: $askingLength) {
-                    TextField("Minutes", text: $lengthDraft)
-                    Button("Save") { if let m = Int(lengthDraft) { store.setSeconds(video, m * 60) } }
-                    Button("Cancel", role: .cancel) {}
-                }
-            }
-
-            // Corners: pick top-left, pin top-right, together bottom-left.
+            // Corners: pick top-left, pin top-right, together bottom-left (0.10: each
+            // with its word, so none has to be guessed; pick is a circle that fills —
+            // a tick means Watched only).
             VStack {
                 HStack {
-                    cornerButton(on: picked, mark: { TickMark(size: 14, weight: 2.6) }, id: "wl-pick-\(video.id)", action: togglePick)
+                    cornerButton(on: picked, word: "Pick",
+                                 mark: { PickMark(size: 15, picked: picked) }, id: "wl-pick-\(video.id)", action: togglePick)
                     Spacer()
-                    cornerButton(on: video.isPinned, mark: { PinMark(size: 15, filled: video.isPinned) }, id: "wl-pin-\(video.id)") { store.togglePin(video) }
+                    cornerButton(on: video.isPinned, word: "Pin",
+                                 mark: { PinMark(size: 15, filled: video.isPinned) }, id: "wl-pin-\(video.id)") { store.togglePin(video) }
                 }
                 Spacer()
-                HStack {
-                    cornerButton(on: video.isTogether, tint: AnyShapeStyle(Paper.pair), mark: { PairMark(size: 16, filled: video.isTogether) }, id: "wl-pair-\(video.id)") { store.toggleTogether(video) }
+                HStack(alignment: .bottom, spacing: 6) {
+                    cornerButton(on: video.isTogether, word: "Together", tint: AnyShapeStyle(Paper.pair),
+                                 mark: { PairMark(size: 15, filled: video.isTogether) }, id: "wl-pair-\(video.id)") { store.toggleTogether(video) }
                     Spacer()
+                    // SHORT: a fact about the length, so it sits by the length, in the
+                    // same neutral grey (0.10 — it wore the Together colour before).
+                    if video.countsAsShort {
+                        Text("SHORT").font(Type.badge).foregroundStyle(.white).lineLimit(1).fixedSize()
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Paper.shortBadge))
+                            .accessibilityIdentifier("wl-short-\(video.id)")
+                            .allowsHitTesting(false)
+                    }
+                    lengthBadge
                 }
             }
             .padding(8)
             .frame(height: 150)
-
-            if video.countsAsShort {
-                Text("SHORT").font(.system(size: 15, weight: .bold)).foregroundStyle(Paper.onAccent)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Paper.pair))
-                    .padding(8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(.leading, 34)
-                    .allowsHitTesting(false)
-            }
         }
         .frame(height: 150)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 14, topTrailingRadius: 14))
     }
 
-    private func cornerButton<M: View>(on: Bool, tint: AnyShapeStyle = AnyShapeStyle(Paper.accent), @ViewBuilder mark: () -> M,
+    /// The length in the bottom-right corner — or "How long?" when it is not known.
+    @ViewBuilder private var lengthBadge: some View {
+        if let badge = video.kind.isTimed ? Clock.badge(video.seconds)
+                                          : video.seconds.map({ "\(max(1, $0 / 60)) min read" }) {
+            Text(badge).font(Type.badge).foregroundStyle(.white).lineLimit(1).fixedSize()
+                .padding(.horizontal, 7).padding(.vertical, 3)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.75)))
+                .accessibilityIdentifier("wl-length-\(video.id)")
+        } else {
+            Button { lengthDraft = ""; askingLength = true } label: {
+                Text("How long?").font(Type.badge).foregroundStyle(Paper.onAccent)
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Paper.amber))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("wl-asklength-\(video.id)")
+            .alert("About how long is it?", isPresented: $askingLength) {
+                TextField("Minutes", text: $lengthDraft)
+                Button("Save") { if let m = Int(lengthDraft) { store.setSeconds(video, m * 60) } }
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+    }
+
+    /// A corner button: its mark and its word on a small capsule over the picture,
+    /// filled in colour while it is on.
+    private func cornerButton<M: View>(on: Bool, word: String, tint: AnyShapeStyle = AnyShapeStyle(Paper.accent),
+                                       @ViewBuilder mark: () -> M,
                                        id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            mark()
-                .foregroundStyle(on ? Paper.onAccent : Paper.ink)
-                .frame(width: 30, height: 30)
-                .background(Circle().fill(on ? tint : AnyShapeStyle(Paper.card.opacity(0.92))))
+            HStack(spacing: 4) {
+                mark()
+                Text(word).font(.system(size: 15, weight: .semibold)).lineLimit(1).fixedSize()
+            }
+            .foregroundStyle(on ? Paper.onAccent : Paper.ink)
+            .padding(.leading, 7).padding(.trailing, 10)
+            .frame(height: 30)
+            .background(Capsule().fill(on ? tint : AnyShapeStyle(Paper.card.opacity(0.92))))
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(word)
+        .accessibilityValue(on ? "on" : "off")
         .accessibilityIdentifier(id)
     }
 

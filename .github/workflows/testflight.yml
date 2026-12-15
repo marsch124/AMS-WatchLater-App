@@ -170,6 +170,7 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          NOTES: ${{ github.event.inputs.notes }}
         run: |
           # An upload alone reaches no device: the build has to be released to
           # a group, and an internal group does not take new builds by itself.
@@ -177,17 +178,20 @@ jobs:
           BUILD_VERSION="$BUILD" \
           APP_BUNDLE_ID=com.schabbauer.AMSWatchLater \
           TESTER_GROUP=Martin \
+          WHATS_NEW="$NOTES" \
           python3 tools/release-to-testers.py
 
       - name: Say what happened
         if: success()
+        env:
+          NOTES: ${{ github.event.inputs.notes }}
         run: |
           echo "### Sent to TestFlight — iPhone and Mac" >> $GITHUB_STEP_SUMMARY
           echo "AMS WatchLater $APP_VERSION, build $BUILD." >> $GITHUB_STEP_SUMMARY
           echo "Apple processes it for a few minutes, then it appears in TestFlight on both devices." >> $GITHUB_STEP_SUMMARY
-          if [ -n "${{ github.event.inputs.notes }}" ]; then
+          if [ -n "$NOTES" ]; then
             echo "" >> $GITHUB_STEP_SUMMARY
-            echo "What is new: ${{ github.event.inputs.notes }}" >> $GITHUB_STEP_SUMMARY
+            echo "What is new: $NOTES" >> $GITHUB_STEP_SUMMARY
           fi
 
       - name: Keep the logs when something fails

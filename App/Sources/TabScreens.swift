@@ -80,7 +80,7 @@ struct LibraryTab: View {
             ForEach(groups) { g in
                 SectionTitle(text: g.title)
                 ForEach(g.items) { v in
-                    ItemRow(item: v, trailingRoom: 40) { opened = OpenItem(id: v.id) }
+                    ItemRow(item: v, trailingRoom: UntickButton.room) { opened = OpenItem(id: v.id) }
                         .overlay(alignment: .topTrailing) { UntickButton(item: v).padding(8) }
                 }
             }

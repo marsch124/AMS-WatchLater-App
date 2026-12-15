@@ -284,4 +284,156 @@ final class WatchLaterUITests: XCTestCase {
         tap(app, "tab-watch")
         XCTAssertTrue(waitFor(app, "wl-tick-seed-seedfour000"), "and waits on Watch again, unwatched")
     }
+
+    /// Test 11 (0.10) — How it works is a picture guide: parts with pictures that
+    /// open bigger, and "Signs in this app" at the end. Found by identifiers only.
+    func testHowItWorksShowsPicturesAndSigns() {
+        let app = launch(seeded: true)
+        tap(app, "tab-settings")
+        tap(app, "wl-set-how")
+        XCTAssertTrue(waitFor(app, "guide-part-0"), "the guide opens on its first part")
+        tap(app, "guide-picture-watch")
+        XCTAssertTrue(waitFor(app, "guide-viewer"), "a tap on a picture shows the part bigger")
+        tap(app, "guide-viewer-done")
+        XCTAssertTrue(waitForAbsence(app, "guide-viewer"), "Done closes the bigger view")
+        tap(app, "guide-sign-pick")
+        XCTAssertTrue(waitFor(app, "guide-sign-tick"), "Signs in this app lists the marks, the tick among them")
+    }
+
+    // MARK: Guide pictures (0.10) — not a test of the app; it takes the pictures.
+
+    /// Where a circle goes on an element: left of its words, on its middle, or its top edge.
+    private enum GuideSpot { case leading, center, top, trailing, below }
+
+    /// One picture of How it works. Only when asked: `TEST_RUNNER_GUIDE_SHOTS=<folder>`.
+    /// Writes `<name>.png` (the whole screen) and `<name>.json` — the cut-out the guide
+    /// shows (`crop`: x, y, width, height) and the numbered circles (`marks`: n, x, y), in
+    /// screen points. `tools/guide-pictures.py` turns a day run and a night run into the
+    /// app's pictures (recipe of AMS Packing 0.131).
+    private func guideShot(_ app: XCUIApplication, _ name: String, top: CGFloat, bottom: CGFloat,
+                           circles: [(Int, String, GuideSpot)] = [], points: [(Int, CGPoint)] = []) {
+        guard let dir = ProcessInfo.processInfo.environment["GUIDE_SHOTS"], !dir.isEmpty else { return }
+        usleep(900_000)
+        let screen = app.windows.firstMatch.frame
+        let low = max(54, top), high = min(screen.maxY, bottom)
+        var marks: [[Double]] = []
+        for (n, id, spot) in circles {
+            guard let e = element(app, id), e.frame.midY > low, e.frame.midY < high else {
+                print("GUIDE-SHOT \(name): circle \(n) (\(id)) not on screen"); continue
+            }
+            let f = e.frame
+            let p: CGPoint
+            switch spot {
+            case .leading: p = CGPoint(x: f.minX - 10, y: f.midY)
+            case .center: p = CGPoint(x: f.midX, y: f.midY)
+            case .top: p = CGPoint(x: f.midX, y: f.minY)
+            case .trailing: p = CGPoint(x: f.maxX + 10, y: f.midY)
+            case .below: p = CGPoint(x: f.midX, y: f.maxY + 8)
+            }
+            marks.append([Double(n), Double(max(11, min(screen.maxX - 11, p.x))), Double(p.y)])
+        }
+        for (n, p) in points { marks.append([Double(n), Double(p.x), Double(p.y)]) }
+        marks.sort { $0[0] < $1[0] }
+        let folder = URL(fileURLWithPath: dir)
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: folder.appendingPathComponent("\(name).png"))
+        let json: [String: Any] = ["crop": [0, Double(low), Double(screen.width), Double(high - low)], "marks": marks]
+        if let data = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]) {
+            try? data.write(to: folder.appendingPathComponent("\(name).json"))
+        }
+        print("GUIDE-SHOT \(name) \(Int(low))–\(Int(high)) · \(marks.count) circles")
+    }
+
+    private func frame(_ app: XCUIApplication, _ id: String) -> CGRect {
+        element(app, id)?.frame ?? .zero
+    }
+
+    /// Every picture of How it works. Skipped unless GUIDE_SHOTS is set. iPhone only.
+    func testGuidePictures() throws {
+        #if os(macOS)
+        throw XCTSkip("the guide's pictures are taken on the iPhone")
+        #else
+        try XCTSkipIf((ProcessInfo.processInfo.environment["GUIDE_SHOTS"] ?? "").isEmpty, "only when taking the guide's pictures")
+        var app = launch(seeded: true)
+        func fresh() { app.terminate(); app = launch(seeded: true) }
+
+        // Watch: the top of the list.
+        XCTAssertTrue(waitFor(app, "wl-open-seed-seedfour000"))
+        guideShot(app, "watch", top: frame(app, "wl-screen-watch").minY - 8,
+                  bottom: frame(app, "wl-title-seed-seedfifty00").maxY + 8, circles: [
+                    (1, "wl-bucket-five", .top), (2, "wl-plan", .leading),
+                    (3, "wl-open-seed-seedfifty00", .center)])
+
+        // A card: picked and pinned (filled), Together off.
+        tap(app, "wl-pin-seed-seedfour000")
+        tap(app, "wl-pick-seed-seedfour000")
+        usleep(800_000)
+        // Bring the card up, clear of the Add button and the tab bar.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        from.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)))
+        usleep(1_200_000)
+        let pic = frame(app, "wl-open-seed-seedfour000")
+        guideShot(app, "card", top: pic.minY - 8, bottom: frame(app, "wl-bin-seed-seedfour000").maxY + 12, circles: [
+            (1, "wl-pick-seed-seedfour000", .below), (2, "wl-pin-seed-seedfour000", .below),
+            (3, "wl-pair-seed-seedfour000", .top), (4, "wl-length-seed-seedfour000", .top),
+            (5, "wl-note-seed-seedfour000", .leading), (6, "wl-tick-seed-seedfour000", .leading),
+            (7, "wl-tag-seed-seedfour000", .center), (8, "wl-bin-seed-seedfour000", .leading)])
+
+        // A card's own page.
+        fresh()
+        tap(app, "wl-open-seed-seedfifteen")
+        XCTAssertTrue(waitFor(app, "wl-mark-jump-1"))
+        let title = frame(app, "wl-item-title")
+        guideShot(app, "page", top: title.minY - 250,
+                  bottom: frame(app, "wl-mark-row-1").maxY + 10, circles: [
+                    (2, "wl-mark-add", .leading), (3, "wl-mark-jump-0", .leading)],
+                  points: [(1, CGPoint(x: title.midX + 60, y: title.minY - 130))])
+
+        // Library, then Learn on the seeded lecture.
+        fresh()
+        tap(app, "tab-library")
+        XCTAssertTrue(waitFor(app, "wl-open-seed-seedlecture"))
+        guideShot(app, "library", top: frame(app, "wl-screen-library").minY - 8,
+                  bottom: frame(app, "wl-open-seed-seedlecture").maxY + 10, circles: [
+                    (1, "wl-review-start", .leading), (2, "wl-open-seed-seedlecture", .leading),
+                    (3, "wl-untick-seed-seedlecture", .below)])
+        tap(app, "wl-open-seed-seedlecture")
+        XCTAssertTrue(waitFor(app, "wl-item-title"))
+        for _ in 0..<6 where !(element(app, "wl-learn-q-1")?.isHittable ?? false) {
+            app.swipeUp(velocity: .slow); usleep(500_000)
+        }
+        let summary = frame(app, "wl-learn-summary")
+        guideShot(app, "learn", top: summary.minY - 60, bottom: frame(app, "wl-learn-q-1").maxY + 10, circles: [
+            (1, "wl-learn-summary", .top), (2, "wl-learn-q-0", .leading)])
+
+        // Topics.
+        fresh()
+        tap(app, "tab-topics")
+        XCTAssertTrue(waitFor(app, "wl-screen-topics"))
+        let firstTopic = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'wl-topic-'")).firstMatch
+        guideShot(app, "topics", top: frame(app, "wl-screen-topics").minY - 8,
+                  bottom: firstTopic.exists ? firstTopic.frame.maxY + 140 : 520, circles: [
+                    (1, firstTopic.identifier, .top)])
+
+        // Find.
+        fresh()
+        tap(app, "tab-find")
+        tap(app, "wl-find-field")
+        app.typeText("hyper")
+        XCTAssertTrue(waitFor(app, "wl-hit-seed-seedfifteen"))
+        app.swipeDown(velocity: .slow)   // the keyboard away
+        usleep(800_000)
+        guideShot(app, "find", top: frame(app, "wl-screen-find").minY - 8,
+                  bottom: frame(app, "wl-hit-seed-seedfifteen").maxY + 10, circles: [
+                    (1, "wl-find-field", .top), (2, "wl-find-where-everywhere", .top),
+                    (3, "wl-hit-seed-seedfifteen", .leading)])
+
+        // Settings.
+        fresh()
+        tap(app, "tab-settings")
+        XCTAssertTrue(waitFor(app, "wl-screen-settings"))
+        guideShot(app, "settings", top: frame(app, "wl-screen-settings").minY - 8,
+                  bottom: frame(app, "wl-set-links").maxY + 8, circles: [
+                    (1, "wl-set-place", .leading), (2, "wl-set-vault", .leading)])
+        #endif
+    }
 }

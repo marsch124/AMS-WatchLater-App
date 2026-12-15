@@ -30,6 +30,20 @@ struct TickMark: View {
     }
 }
 
+/// Pick (0.10): an empty circle that fills when the card is picked for a
+/// bulk action — never a tick, which means Watched.
+struct PickMark: View {
+    var size: CGFloat = 16; var weight: CGFloat = 2.0
+    var picked = false
+    var body: some View {
+        ZStack {
+            Circle().stroke(lineWidth: weight)
+            if picked { Circle().padding(size * 0.22) }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 struct CrossMark: View {
     var size: CGFloat = 16; var weight: CGFloat = 2.4
     var body: some View { StrokeMark(shape: Cross(), size: size, weight: weight) }

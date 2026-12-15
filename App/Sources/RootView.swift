@@ -293,10 +293,8 @@ struct CopyButton: View {
             done = true
             Task { try? await Task.sleep(nanoseconds: 1_500_000_000); done = false }
         } label: {
-            HStack(spacing: 6) {
-                if done { TickMark(size: 15).foregroundStyle(Paper.accent) }
-                Text(done ? "Copied" : title)
-            }
+            // 0.10: no tick here — a tick means Watched only.
+            Text(done ? "Copied" : title)
         }
     }
 }

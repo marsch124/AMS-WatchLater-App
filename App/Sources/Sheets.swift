@@ -165,6 +165,8 @@ struct JSONFile: FileDocument {
 
 struct GuideSheet: View {
     let page: SettingsTab.Page
+    /// The part shown bigger (How it works), by its place in Guide.parts.
+    @State private var bigger: Int?
 
     var body: some View {
         switch page {
@@ -174,12 +176,15 @@ struct GuideSheet: View {
                 Link("Course: learn it with a practice screen", destination: URL(string: "https://claude.ai/artifact/P5Mv3cJ29Rzfr8tDxLEWzD")!)
                     .font(.system(size: 17, weight: .semibold)).foregroundStyle(Paper.accentInk)
                     .accessibilityIdentifier("guide-course")
-                ForEach(Guide.howItWorks, id: \.0) { h, body in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(h).font(.system(size: 17, weight: .semibold)).foregroundStyle(Paper.accentInk)
-                        Text(body).font(Type.body).foregroundStyle(Paper.ink)
-                    }
-                    .padding(.bottom, 4)
+                // 0.10: each part = one picture of the real screen + a few one-sentence lines.
+                ForEach(Array(Guide.parts.enumerated()), id: \.offset) { n, part in
+                    GuidePartCard(n: n, part: part) { bigger = $0 }
+                }
+                GuideSignsView()
+            }
+            .sheet(isPresented: Binding(get: { bigger != nil }, set: { if !$0 { bigger = nil } })) {
+                if let n = bigger, Guide.parts.indices.contains(n) {
+                    GuideViewer(part: Guide.parts[n])
                 }
             }
         case .new:

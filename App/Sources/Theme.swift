@@ -95,6 +95,9 @@ enum Paper {
     static let pair = Color("Pair")
     static let pairSoft = Color("PairSoft")
     static let danger = Color("Danger")
+    /// The SHORT badge (0.10): a neutral grey of its own, like the length badge it
+    /// sits beside — the Together colour means Together only.
+    static let shortBadge = Color(white: 0.34).opacity(0.9)
     /// Text ON a full-colour button: white by day, near-black at night — white
     /// on the light night-green was too faint to read with glasses off.
     static let onAccent = Color("OnAccent")

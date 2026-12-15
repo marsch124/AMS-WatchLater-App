@@ -297,24 +297,29 @@ extension ItemRow where Detail == KnowledgeLine {
     }
 }
 
-/// A watched card's filled tick: tap it and the card is unwatched again, back
-/// on Watch (2026-11-02: "I need a way to take away the watched tag").
+/// On a Library row: "Unwatch" (or "Unread") — tap it and the card is unwatched
+/// again, back on Watch (2026-11-02: "I need a way to take away the watched tag").
+/// 0.10: a word, no longer a filled tick — a tick means Watched only.
 struct UntickButton: View {
     @EnvironmentObject private var store: Store
-    @Environment(\.theme) private var theme
     let item: Video
 
     var body: some View {
         Button { store.setWatched(item, false) } label: {
-            TickMark(size: 15, weight: 2.6).foregroundStyle(.white)
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(theme.accent))
+            Text(item.kind.isTimed ? "Unwatch" : "Unread")
+                .font(.system(size: 15, weight: .semibold)).foregroundStyle(Paper.accentInk)
+                .padding(.horizontal, 10).frame(height: 30)
+                .background(Capsule().fill(Paper.accentSoft))
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.kind.isTimed ? "Mark as unwatched" : "Mark as unread")
         .accessibilityIdentifier("wl-untick-\(item.id)")
         .help(item.kind.isTimed ? "Mark as unwatched" : "Mark as unread")
     }
+
+    /// Room a Library row keeps free on its right for this button.
+    static let room: CGFloat = 96
 }
 
 /// "3 marks · notes" in the tab's colour — what he has added to a card.

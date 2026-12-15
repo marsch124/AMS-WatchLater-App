@@ -101,10 +101,32 @@ if group is None:
              "Nothing will reach a device until one exists.")
 
 for build_id in build_ids:
-    code, _ = call("POST", f"/v1/betaGroups/{group['id']}/relationships/builds",
-                   {"data": [{"type": "builds", "id": build_id}]})
-    if code not in (200, 201, 204):
+    # 0.10: Apple answered 404 to POST /v1/betaGroups/<g>/relationships/builds for
+    # 0.9.3 (8 Dec 2026) — the same as AMS Packing 0.126. The build's own side works.
+    code, _ = call("POST", f"/v1/builds/{build_id}/relationships/betaGroups",
+                   {"data": [{"type": "betaGroups", "id": group["id"]}]})
+    if code not in (200, 201, 204, 409):
+        code, _ = call("POST", f"/v1/betaGroups/{group['id']}/relationships/builds",
+                       {"data": [{"type": "builds", "id": build_id}]})
+    if code not in (200, 201, 204, 409):   # 409 = already in the group (a re-run)
         sys.exit(f"::error::could not release build {build_id} to '{GROUP_NAME}': HTTP {code}")
+
+# What to Test: Apple makes an empty en-US note for every build; fill it in (PATCH).
+WHATS_NEW = os.environ.get("WHATS_NEW", "").strip() or f"AMS WatchLater build {VERSION}: see Settings › What's new."
+if WHATS_NEW:
+    for build_id in build_ids:
+        code, locs = call("GET", f"/v1/builds/{build_id}/betaBuildLocalizations")
+        for loc in (locs or {}).get("data", []):
+            c, _ = call("PATCH", f"/v1/betaBuildLocalizations/{loc['id']}",
+                        {"data": {"type": "betaBuildLocalizations", "id": loc["id"],
+                                  "attributes": {"whatsNew": WHATS_NEW[:3900]}}})
+            print(f"What to Test on {build_id[:8]} ({loc['attributes'].get('locale')}): HTTP {c}")
+        if not (locs or {}).get("data"):
+            c, _ = call("POST", "/v1/betaBuildLocalizations",
+                        {"data": {"type": "betaBuildLocalizations",
+                                  "attributes": {"locale": "en-US", "whatsNew": WHATS_NEW[:3900]},
+                                  "relationships": {"build": {"data": {"type": "builds", "id": build_id}}}}})
+            print(f"What to Test on {build_id[:8]} (new): HTTP {c}")
 
 code, released = call("GET", f"/v1/betaGroups/{group['id']}/builds" + q({"limit": 200}))
 have = [b["attributes"].get("version") for b in released.get("data", [])]
