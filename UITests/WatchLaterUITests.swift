@@ -292,7 +292,16 @@ final class WatchLaterUITests: XCTestCase {
         tap(app, "tab-settings")
         // Buttons only: on the Mac a container with an identifier is not findable
         // (CI 15 Dec 2026: guide-part-0 never showed there), a button is.
-        XCTAssertTrue(tap(app, "wl-set-how", bringing: "guide-picture-watch"), "the guide opens with its first picture")
+        let opened = tap(app, "wl-set-how", bringing: "guide-picture-watch")
+        if !opened {
+            // Facts for a red run: every line of the tree that names the guide or a sheet.
+            let lines = app.debugDescription.split(separator: "\n")
+            print("WL-GUIDE-TREE \(lines.count) lines")
+            for l in lines where l.contains("guide") || l.contains("Sheet") || l.contains("How it works") || l.contains("Window") {
+                print("WL-GUIDE " + String(l.prefix(300)))
+            }
+        }
+        XCTAssertTrue(opened, "the guide opens with its first picture")
         XCTAssertTrue(tap(app, "guide-picture-watch", bringing: "guide-viewer-done"), "a tap on a picture shows the part bigger")
         tap(app, "guide-viewer-done")
         XCTAssertTrue(waitForAbsence(app, "guide-viewer-done"), "Done closes the bigger view")
