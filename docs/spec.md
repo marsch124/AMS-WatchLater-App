@@ -27,7 +27,7 @@ This file is the app's written description. How it works inside the app is short
 - Pictures: `testGuidePictures` (UI test, skipped unless `TEST_RUNNER_GUIDE_SHOTS=<folder>`) walks the seeded list on an iPhone simulator, once light and once dark; `python3 tools/guide-pictures.py <day> <night>` cuts them into `App/Resources/Guide.xcassets` (day + night appearance) and `App/Resources/guide-marks.json` (picture size and circle places in points).
 - A tap on a picture (or on "Tap to see it bigger") opens `GuideViewer`: the part full width, pinch / double-tap zoom on the iPhone, 1.5× wide on the Mac, Done (Escape on the Mac).
 - Signs in this app: `Guide.signs` (16 entries), drawn with the app's real marks.
-- Ids: `guide-course`, `guide-part-<n>`, `guide-picture-<name>`, `guide-viewer`, `guide-viewer-done`, `guide-signs`, `guide-sign-<id>`.
+- Ids: `guide-course`, `guide-picture-<name>`, `guide-viewer-done`, `guide-sign-<id>`. No ids on containers: on the Mac an id on a container hides its children's.
 
 ## How it works in full (the guide's words up to 0.9.3)
 

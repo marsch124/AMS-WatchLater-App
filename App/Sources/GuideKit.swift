@@ -9,8 +9,8 @@ import AppKit
 // the device), its numbered circles (guide-marks.json, in the picture's own points), the
 // part's short lines, and a tap that opens the part bigger in a sheet.
 // Pictures come from `testGuidePictures` + tools/guide-pictures.py.
-// Ids: `guide-part-<n>`, `guide-picture-<name>` (a button), `guide-viewer`, `guide-viewer-done`,
-// `guide-signs`.
+// Ids: `guide-picture-<name>` (a button), `guide-viewer-done`, `guide-sign-<id>` — no ids on
+// containers (on the Mac they hide their children's).
 
 /// One line of a part; with a number when it explains the circle with that number on the picture.
 struct GuideLine: Hashable {
@@ -140,7 +140,7 @@ struct GuideLines: View {
 }
 
 /// One part of How it works: its title in its tab's colour, its picture (a tap opens it bigger —
-/// the screen says so under it), and its lines. Container `guide-part-<n>`.
+/// the screen says so under it), and its lines.
 struct GuidePartCard: View {
     let n: Int
     let part: GuidePart
@@ -176,8 +176,8 @@ struct GuidePartCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(CardFrame())
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("guide-part-\(n)")
+        // No identifier on this container: on the Mac it would hide the picture
+        // button's own (CI 15 Dec 2026, as found in 0.8).
     }
 
     #if os(macOS)
@@ -230,8 +230,6 @@ struct GuideViewer: View {
             .scrollDisabled(zoom > 1)
         }
         .background(Paper.bg)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("guide-viewer")
         #if os(macOS)
         .frame(width: GuideViewer.macWidth(picture?.natural))
         .frame(minHeight: 420, idealHeight: 700)
@@ -292,8 +290,6 @@ struct GuideSignsView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(CardFrame())
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("guide-signs")
     }
 }
 
