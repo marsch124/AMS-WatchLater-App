@@ -107,7 +107,9 @@ struct GuidePicture: View {
                     }
                 }
             }
-            .accessibilityHidden(true)
+            // One element, not hidden: hidden, it took its button out of the Mac's
+            // accessibility tree too (CI 15 Dec 2026).
+            .accessibilityElement(children: .ignore)
     }
 }
 
