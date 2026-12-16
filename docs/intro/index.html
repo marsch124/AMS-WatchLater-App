@@ -91,9 +91,9 @@ svg.g { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 
 
 /* ---- Watch Later pretend iPhone (prefix wl-). Colours from the app's Theme.swift and colour sets. ---- */
-:root { --wl-bg:#F4F0EA; --wl-card:#FFFFFF; --wl-ink:#22201D; --wl-soft:#6B675F; --wl-line:#DFDCD2; --wl-shade:#EEEBE3; --wl-amber:#9A6B12; --wl-amberS:#F7ECD7; --wl-pair:#895A8F; --wl-pairS:#F0E6F3; --wl-dan:#B8342D; --wl-on:#FFFFFF }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --wl-bg:#1B1A17; --wl-card:#23221F; --wl-ink:#EDEBE3; --wl-soft:#9F9B91; --wl-line:#38352E; --wl-shade:#2B2925; --wl-amber:#D7AC5C; --wl-amberS:#332C1F; --wl-pair:#C69BCD; --wl-pairS:#332738; --wl-dan:#E86B60; --wl-on:#121C18 } }
-:root[data-theme="dark"] { --wl-bg:#1B1A17; --wl-card:#23221F; --wl-ink:#EDEBE3; --wl-soft:#9F9B91; --wl-line:#38352E; --wl-shade:#2B2925; --wl-amber:#D7AC5C; --wl-amberS:#332C1F; --wl-pair:#C69BCD; --wl-pairS:#332738; --wl-dan:#E86B60; --wl-on:#121C18 }
+:root { --wl-bg:#F4F0EA; --wl-card:#FFFFFF; --wl-ink:#22201D; --wl-soft:#6B675F; --wl-line:#DFDCD2; --wl-shade:#EEEBE3; --wl-amber:#9A6B12; --wl-amberS:#F7ECD7; --wl-pair:#C2407F; --wl-pairS:#FBE6F0; --wl-dan:#B8342D; --wl-on:#FFFFFF }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --wl-bg:#1B1A17; --wl-card:#23221F; --wl-ink:#EDEBE3; --wl-soft:#9F9B91; --wl-line:#38352E; --wl-shade:#2B2925; --wl-amber:#D7AC5C; --wl-amberS:#332C1F; --wl-pair:#F08CBD; --wl-pairS:#3A2230; --wl-dan:#E86B60; --wl-on:#121C18 } }
+:root[data-theme="dark"] { --wl-bg:#1B1A17; --wl-card:#23221F; --wl-ink:#EDEBE3; --wl-soft:#9F9B91; --wl-line:#38352E; --wl-shade:#2B2925; --wl-amber:#D7AC5C; --wl-amberS:#332C1F; --wl-pair:#F08CBD; --wl-pairS:#3A2230; --wl-dan:#E86B60; --wl-on:#121C18 }
 .wl-t-watch { --ac:#1d7a5f; --sf:#e2efe9; --ik:#12523f }
 .wl-t-library { --ac:#9a6b12; --sf:#f7edd8; --ik:#6e4b08 }
 .wl-t-topics { --ac:#8a5a8f; --sf:#f1e6f3; --ik:#623d66 }
@@ -132,12 +132,14 @@ svg.g { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .wl-pic svg.big { width: 44px; height: 44px; opacity: .55 }
 .wl-len { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.75); color: #fff; font: 600 14px ui-monospace, Menlo, monospace; border-radius: 6px; padding: 3px 7px; border: 0; cursor: pointer }
 .wl-len.how { background: var(--wl-amber); color: var(--wl-on); font-family: var(--f-phone) }
-.wl-cn { position: absolute; width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255,255,255,.92); color: #22201D; display: grid; place-items: center; cursor: pointer; z-index: 3 }
+.wl-cn { position: absolute; height: 30px; padding: 0 9px 0 7px; gap: 4px; font: 600 13px var(--f-phone); white-space: nowrap; border-radius: 15px; grid-auto-flow: column; border: 0; background: rgba(255,255,255,.92); color: #22201D; display: grid; place-items: center; cursor: pointer; z-index: 3 }
 .wl-cn svg { width: 15px; height: 15px }
 .wl-cn.on { background: var(--ac); color: var(--wl-on) }
 .wl-cn.pr.on { background: var(--wl-pair) }
 .wl-cn.tl { left: 8px; top: 8px } .wl-cn.tr { right: 8px; top: 8px } .wl-cn.bl { left: 8px; bottom: 8px }
-.wl-short { position: absolute; left: 44px; top: 10px; background: var(--wl-pair); color: var(--wl-on); font-size: 15px; font-weight: 700; border-radius: 5px; padding: 1px 6px }
+.wl-short { position: absolute; right: 70px; bottom: 8px; background: #7B7770; color: #fff; font-size: 13px; font-weight: 700; border-radius: 6px; padding: 3px 7px; z-index: 2 }
+.wl-pk { width: 15px; height: 15px; border-radius: 50%; border: 2px solid currentColor; box-sizing: border-box; display: inline-block }
+.wl-cn.on .wl-pk { background: currentColor }
 .wl-bd { padding: 12px }
 .wl-bd > * + * { margin-top: 6px }
 .wl-ct { display: block; text-align: left; border: 0; background: none; padding: 0; font-size: 16px; font-weight: 600; line-height: 1.25; cursor: pointer; color: var(--wl-ink) }
@@ -186,8 +188,13 @@ svg.g { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: rou
 .wl-th b { position: absolute; right: 3px; bottom: 3px; background: rgba(0,0,0,.78); color: #fff; font: 600 12px ui-monospace, Menlo, monospace; border-radius: 4px; padding: 0 4px }
 .wl-row .wl-t { font-size: 15.5px; font-weight: 600; line-height: 1.2 }
 .wl-row .wl-mt { font-size: 14px; color: var(--wl-soft); margin-top: 2px }
-.wl-ut { position: absolute; right: 8px; top: 8px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--ac); color: #fff; display: grid; place-items: center; cursor: pointer; z-index: 3 }
-.wl-ut svg { width: 15px; height: 15px; stroke-width: 2.6 }
+.wl-ut { position: absolute; right: 8px; top: 8px; height: 30px; padding: 0 10px; border-radius: 15px; border: 0; background: var(--sf); color: var(--ik); font: 600 14px var(--f-phone); cursor: pointer; z-index: 3 }
+.wl-gv { position: absolute; inset: 0; background: var(--wl-bg); z-index: 30; overflow: auto; padding: 48px 14px 20px; color: var(--wl-ink) }
+.wl-gv h2 { margin: 0 0 8px; font-size: 22px } .wl-gv p { margin: 6px 0; font-size: 15px; line-height: 1.3 }
+.wl-gp { position: relative; height: 110px; border-radius: 12px; background: var(--wl-shade); border: 1px solid var(--wl-line); width: 100%; display: block; cursor: pointer; margin: 8px 0 }
+.wl-gp.big { height: 300px; cursor: default }
+.wl-gn { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: var(--ac); color: var(--wl-on); font: 700 13px var(--f-phone); display: grid; place-items: center }
+.wl-gtop { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px } .wl-gtop button { font: 600 16px var(--f-phone); color: var(--ik); background: none; border: 0; cursor: pointer }
 .wl-look { display: flex; align-items: center; gap: 14px; background: var(--wl-card); border: 1px solid var(--wl-line); border-radius: 14px; padding: 14px; margin-bottom: 12px }
 .wl-look b { display: block; font-size: 18px; color: var(--ik); font-family: ui-rounded, var(--f-phone) }
 .wl-look small { color: var(--wl-soft); font-size: 15px }
@@ -336,12 +343,12 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 
 /* ---------- The pretend app: made-up videos, articles, channels and dates only ---------- */
 const APP = {
-  key: 'watchlater', name: 'Watch Later Tour', written: 'AMS Watch Later 0.9.1', logo: 'play',
+  key: 'watchlater', name: 'Watch Later Tour', written: 'AMS Watch Later 0.10', logo: 'play',
   finish: [
     'Open YouTube (or any page in Safari) on your iPhone. Tap Share, scroll the row of apps to the end, tap More and then WatchLater. Check the toast "Saved to WatchLater", then open the app and find the new card on Watch.',
     'On Watch, tap "20 min" under "I have", then "Everything". Tap "Plan an evening", choose a time and tap "Show these". Look for "Open as one playlist".',
     'Open a video card. Type what is worth keeping in the box, tap "Mark", then tap the new time to jump back to it. Write a line under Notes.',
-    'Tap "Watched — into the Library". Open the Library tab, find the card under "This week" and tap its filled tick to unwatch it. Tap Undo on the message.',
+    'Tap "Watched — into the Library". Open the Library tab, find the card under "This week" and tap its "Unwatch" button. Tap Undo on the message.',
     'Open Find, type two letters or more of a word you wrote in a note, and look at the small word (note, tag, by, said) beside each result. Tap "Save this search".',
     'On a card’s page tap "Link to…" and choose another card. Open the other card and check that it shows the link too.',
     'Open Settings. Choose your Obsidian vault, tap "Export to Obsidian", then export again and look for "Nothing new to write".'
@@ -398,13 +405,12 @@ function tabBar() {
 /* ---------- Cards, rows ---------- */
 function card(v) {
   const len = lenBadge(v), stale = v.stale && isOpen(v) && !v.kept;
-  const cn = (cls, on, ic, act, t, ex) => `<button class="wl-cn ${cls} ${on ? 'on' : ''} ${ex || ''}" data-act="${act}" data-id="${v.id}" data-t="${t}">${ico(ic, 15)}</button>`;
+  const cn = (cls, on, ic, act, t, word) => `<button class="wl-cn ${cls} ${on ? 'on' : ''}" data-act="${act}" data-id="${v.id}" data-t="${t}">${ic === 'pickc' ? '<i class="wl-pk"></i>' : ico(ic, 15)}<span>${word}</span></button>`;
   const know = [v.marks.length ? (isTimed(v) ? plural(v.marks.length, 'mark') : v.marks.length + ' kept') : '', v.body.trim() ? 'notes' : ''].filter(Boolean).join(DOT);
   return `<div class="wl-card ${v.pin ? 'pin' : stale ? 'old' : ''}" data-t="card-${v.id}">
     <button class="wl-pic" data-act="open" data-id="${v.id}" data-t="open-${v.id}">${ico(isTimed(v) ? 'play' : 'doc', 44).replace('class="g"', 'class="g big"')}
-      ${len ? `<span class="wl-len">${len}</span>` : `<span class="wl-len how" data-act="how" data-t="how-${v.id}">How long?</span>`}</button>
-    ${cn('tl', S.picked.includes(v.id), 'check', 'pick', 'pick-' + v.id)}${cn('tr', v.pin, 'pin', 'pin', 'pin-' + v.id)}${cn('bl pr', v.together, 'pair', 'pair', 'pair-' + v.id)}
-    ${v.short ? '<span class="wl-short">SHORT</span>' : ''}
+      ${v.short ? '<span class="wl-short">SHORT</span>' : ''}${len ? `<span class="wl-len">${len}</span>` : `<span class="wl-len how" data-act="how" data-t="how-${v.id}">How long?</span>`}</button>
+    ${cn('tl', S.picked.includes(v.id), 'pickc', 'pick', 'pick-' + v.id, 'Pick')}${cn('tr', v.pin, 'pin', 'pin', 'pin-' + v.id, 'Pin')}${cn('bl pr', v.together, 'pair', 'pair', 'pair-' + v.id, 'Together')}
     <div class="wl-bd"><button class="wl-ct" data-act="open" data-id="${v.id}" data-t="title-${v.id}">${esc(v.title || v.url)}</button>
       ${v.ch ? `<div><button class="wl-ch" data-act="soon">${esc(v.ch)}</button></div>` : ''}
       <button class="wl-note ${v.note ? '' : 'e'}" data-act="soon">${ico('pen', 15)}<span>${v.note ? esc(v.note) : 'Add a note'}</span></button>
@@ -418,8 +424,8 @@ function card(v) {
 function row(v, untick) {
   const meta = [v.ch, v.watched != null ? doneWord(v).toLowerCase() + ' ' + rel(v.watched) : 'saved ' + rel(v.saved)].filter(Boolean).join(DOT);
   const know = [v.marks.length ? (isTimed(v) ? plural(v.marks.length, 'mark') : v.marks.length + ' kept') : '', v.body.trim() ? 'notes' : ''].filter(Boolean).join(DOT);
-  return `<div style="position:relative"><button class="wl-row" data-act="open" data-id="${v.id}" data-t="row-${v.id}"><span class="wl-th">${ico(isTimed(v) ? 'play' : 'doc', 22)}${v.sec != null ? `<b>${isTimed(v) ? clk(v.sec) : Math.floor(v.sec / 60) + ' min'}</b>` : ''}</span><span style="flex:1;min-width:0;padding-right:${untick ? 38 : 0}px"><span class="wl-t" style="display:block">${esc(v.title)}</span><span class="wl-mt" style="display:block">${esc(meta)}</span>${know ? `<span class="wl-mt" style="display:block;color:var(--ik)">${ico('pen', 13).replace('class="g"', 'class="g" style="vertical-align:-2px;color:var(--ac)"')} ${know}</span>` : ''}</span></button>
-    ${untick ? `<button class="wl-ut" data-act="unwatch" data-id="${v.id}" data-t="untick-${v.id}" aria-label="Mark as ${isTimed(v) ? 'unwatched' : 'unread'}">${ico('check', 15)}</button>` : ''}</div>`;
+  return `<div style="position:relative"><button class="wl-row" data-act="open" data-id="${v.id}" data-t="row-${v.id}"><span class="wl-th">${ico(isTimed(v) ? 'play' : 'doc', 22)}${v.sec != null ? `<b>${isTimed(v) ? clk(v.sec) : Math.floor(v.sec / 60) + ' min'}</b>` : ''}</span><span style="flex:1;min-width:0;padding-right:${untick ? 70 : 0}px"><span class="wl-t" style="display:block">${esc(v.title)}</span><span class="wl-mt" style="display:block">${esc(meta)}</span>${know ? `<span class="wl-mt" style="display:block;color:var(--ik)">${ico('pen', 13).replace('class="g"', 'class="g" style="vertical-align:-2px;color:var(--ac)"')} ${know}</span>` : ''}</span></button>
+    ${untick ? `<button class="wl-ut" data-act="unwatch" data-id="${v.id}" data-t="untick-${v.id}" aria-label="Mark as ${isTimed(v) ? 'unwatched' : 'unread'}">${isTimed(v) ? 'Unwatch' : 'Unread'}</button>` : ''}</div>`;
 }
 
 /* ---------- Watch ---------- */
@@ -437,7 +443,7 @@ function watchHTML() {
   <div class="wl-flow"><button class="wl-pill" data-act="soon">Sort · Newest</button>${kinds.length > 1 ? pill('All kinds', true, 'soon') + kinds.map(k => pill((k === 'video' ? 'Videos' : 'Articles') + ' <i>' + all.filter(v => v.kind === k).length + '</i>', false, 'soon')).join('') : ''}<button class="wl-pill" data-act="soon">${ico('tag', 14)}Tags</button>${pill('Plan an evening', !!S.plan, 'plan-pill', null, 'plan-pill')}</div>
   ${S.togetherOnly ? `<div class="wl-bar pr" data-t="together-bar"><p>${rows.length ? 'One link plays these ' + rows.length + ' in order — send it wherever you like.' : 'Mark a video with the two heads to watch it together.'}</p><div class="wl-row2"><button class="wl-q" data-act="copy">Copy the link</button><button class="wl-q" data-act="copy">Copy a message</button></div></div>` : ''}
   ${S.plan ? `<div class="wl-bar" data-t="plan-bar"><p>An evening of ${rows.length}: ${total(rows)}.</p><div class="wl-row2"><button class="wl-go" data-act="soon" data-t="plan-open">Open as one playlist</button><button class="wl-q" data-act="copy">Copy the link</button><button class="wl-q" data-act="plan-pill">Try another</button><button class="wl-q" data-act="plan-clear" style="padding:7px 10px">${ico('cross', 14)}</button></div></div>` : ''}
-  ${picked.length ? `<div class="wl-bar"><div class="wl-row2" style="justify-content:space-between"><span style="font-size:15px">${picked.length} picked</span><button class="wl-q" data-act="soon">Watched</button><button class="wl-q" data-act="soon">Together</button><button class="wl-q" data-act="soon">Check</button></div></div>` : ''}
+  ${picked.length ? `<div class="wl-bar"><div class="wl-row2" style="justify-content:space-between"><span style="font-size:15px">${picked.length} picked</span><button class="wl-q" data-act="soon">Watched</button><button class="wl-q" data-act="soon">Together</button><button class="wl-q" data-act="soon">Remove</button></div></div>` : ''}
   ${rows.length ? rows.map(card).join('') : `<div class="wl-empty">${ico('play', 44).replace('class="g"', 'class="g" style="color:var(--ac)"')}<b>${all.length ? 'Nothing fits here.' : 'Nothing waiting.'}</b>Try a longer slot, or Everything.</div>`}
   <div style="height:56px"></div></div>
   <button class="wl-add" data-act="add-open" data-t="add-btn">${ico('plus', 20)}Add</button>`;
@@ -504,7 +510,7 @@ function settingsHTML() {
   ${S.report ? `<div class="wl-rep" data-t="report">${esc(S.report)}</div>` : ''}
   <p class="wl-msg" data-t="obsidian-note">The notes go into a folder called WatchLater in your vault: one per card with its summary, marks and notes, one per topic, and an index. A note you change in Obsidian is never replaced, and nothing is ever deleted.</p>
   <div class="wl-hd">Saving</div><div class="wl-grp">${r('play', 'Save from the phone', 'Share sheet')}</div>
-  <div class="wl-hd">About</div><div class="wl-grp">${r('book', 'How it works')}${r('sprout', 'What’s new', 'v0.9.1')}</div><div style="height:30px"></div></div>`;
+  <div class="wl-hd">About</div><div class="wl-grp">${r('book', 'How it works', '', 'guide-open', 'row-guide')}${r('sprout', 'What’s new', 'v0.10')}</div><div style="height:30px"></div></div>`;
 }
 
 /* ---------- A card's own page ---------- */
@@ -568,6 +574,17 @@ function shareHTML() {
   return `<div class="wl-ext">${base}${pan}</div>`;
 }
 
+function guideHTML() {
+  const big = S.guide === 2;
+  const pic = (cls, t) => `<button class="wl-gp ${cls}" ${cls ? '' : 'data-act="guide-big"'} ${t ? `data-t="${t}"` : ''} aria-label="Picture of the Watch tab"><span class="wl-gn" style="left:10px;top:10px">1</span><span class="wl-gn" style="left:10px;top:${cls ? 120 : 44}px">2</span><span class="wl-gn" style="right:10px;top:${cls ? 220 : 76}px">3</span></button>`;
+  if (big) return `<div class="wl-gv" data-t="guide-viewer"><div class="wl-gtop"><b>Watch: your list</b><button data-act="guide-back" data-t="guide-viewer-done">Done</button></div>${pic('big')}<p style="color:var(--wl-soft)">The picture, bigger. Done or Escape closes it.</p></div>`;
+  return `<div class="wl-gv" data-t="guide-page"><div class="wl-gtop"><h2 style="margin:0">How it works</h2><button data-act="guide-done">Done</button></div>
+  <p style="color:var(--ik);font-weight:600">Course: learn it with a practice screen</p>
+  <div class="wl-hd">Watch: your list</div>${pic('', 'guide-pic')}
+  <p><b>1</b> 5 min, 20 min, An hour: show only what fits the time you have.</p><p><b>2</b> Plan an evening picks a set that fills the minutes you give it.</p><p><b>3</b> Each card is one thing to watch or read; tap its picture or title to open it.</p>
+  <div class="wl-hd">A card</div><p>…and 14 more parts, 8 of them with a picture. Signs in this app comes last.</p></div>`;
+}
+
 /* ---------- Stage ---------- */
 const pageKey = () => [S.tab, S.item, S.topic].join(':');
 function renderStage() {
@@ -576,7 +593,7 @@ function renderStage() {
   const sc = st.querySelector('.scr'), top = sc ? sc.scrollTop : 0, same = renderStage.key === pageKey();
   const body = { watch: watchHTML, library: libraryHTML, topics: topicsHTML, find: findHTML, settings: settingsHTML }[S.tab]();
   const toastH_ = S.toast ? `<div class="wl-toast" data-t="toast"><span>${esc(S.toast)}</span><span class="wl-sp"></span>${S.toastUndo ? '<button data-act="undo" data-t="undo">Undo</button>' : ''}</div>` : '';
-  st.innerHTML = `<div class="sbar"><span>9:41</span><span class="bat"></span></div><div class="wl-s wl-t-${S.tab}" id="wlroot">${body}${tabBar()}${S.item ? itemHTML() : ''}${S.addSheet ? addSheet() : ''}${S.planSheet ? planSheet() : ''}${S.review ? reviewSheet() : ''}${S.linkPick ? linkSheet() : ''}${toastH_}${S.share ? shareHTML() : ''}</div>`;
+  st.innerHTML = `<div class="sbar"><span>9:41</span><span class="bat"></span></div><div class="wl-s wl-t-${S.tab}" id="wlroot">${body}${tabBar()}${S.item ? itemHTML() : ''}${S.addSheet ? addSheet() : ''}${S.planSheet ? planSheet() : ''}${S.review ? reviewSheet() : ''}${S.linkPick ? linkSheet() : ''}${toastH_}${S.share ? shareHTML() : ''}${S.guide ? guideHTML() : ''}</div>`;
   renderStage.key = pageKey();
   const ns = st.querySelector('.scr'); if (ns && same && !S.item) ns.scrollTop = top;
   if (inId) { const nf = st.querySelector(`[data-in="${inId}"]`); if (nf) { nf.focus(); try { nf.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
@@ -613,7 +630,11 @@ function act(a, id, el) {
     case 'how': toast('Practice copy: you would type the minutes here.'); break;
     case 'open': openItem(id); break;
     case 'item-close': S.item = null; renderStage(); break;
-    case 'pick': { const i = S.picked.indexOf(id); if (i >= 0) S.picked.splice(i, 1); else S.picked.push(id); renderStage(); break; }
+    case 'pick': { const i = S.picked.indexOf(id); if (i >= 0) S.picked.splice(i, 1); else S.picked.push(id); renderStage(); emit('pick', i < 0); break; }
+    case 'guide-open': S.guide = 1; renderStage(); emit('guide-open'); break;
+    case 'guide-big': S.guide = 2; renderStage(); emit('guide-big'); break;
+    case 'guide-back': S.guide = 1; renderStage(); break;
+    case 'guide-done': S.guide = 0; renderStage(); break;
     case 'pin': v.pin = !v.pin; renderStage(); emit('pin', v.pin); break;
     case 'pair': v.together = !v.together; renderStage(); emit('together', v.together); break;
     case 'keep': v.kept = true; renderStage(); emit('keep'); break;
@@ -673,11 +694,12 @@ const LESSONS = [
   ]},
   { title: 'Choosing what to watch', icon: 'clock', steps: [
     { kind: 'try', head: 'I have 20 minutes', text: 'Tap "20 min" under "I have".', target: 'b-twenty', setup: () => set({}), wait: 'bucket', when: d => d === 'twenty', ok: 'Only what fits in 20 minutes is shown. The small number on each pill is how many fit. "An hour" is a longer slot and "Everything" shows all.' },
-    { kind: 'look', head: 'A card', text: 'The length sits in the corner of the picture. Then the title, the channel (tap it to see only that channel), a line for a note, tags and "Saved 3 days ago". Three round buttons on the picture: the tick (top left) picks a card for a group action, the pin (top right) keeps it at the top, the two heads (bottom left) mean Together. Under the card: Watched, the tag button and the red bin.', target: 'card-a', setup: () => set({}) },
-    { kind: 'try', head: 'Pin a card', text: 'Tap the pin on "Why we sleep badly in hotels".', target: 'pin-c', setup: () => set({}), wait: 'pin', when: d => d === true, ok: 'The card gets a green edge and stays at the top of the list.' },
+    { kind: 'look', head: 'A card', text: 'The length sits in the corner of the picture. Then the title, the channel (tap it to see only that channel), a line for a note, tags and "Saved 3 days ago". Three buttons with words on the picture: Pick (top left, an empty circle that fills when picked) chooses a card for a group action, Pin (top right) keeps it at the top, Together (bottom left) means watch it with someone. Under the card: Watched, the tag button and the red bin. A tick means Watched and nothing else.', target: 'card-a', setup: () => set({}) },
+    { kind: 'try', head: 'Pick a card', text: 'Tap "Pick" on "Why we sleep badly in hotels".', target: 'pick-c', setup: () => set({}), wait: 'pick', when: d => d === true, ok: 'The circle fills and one bar appears at the bottom of the list: "1 picked" with Watched, Together and Remove, to do it to all picked cards at once.' },
+    { kind: 'try', head: 'Pin a card', text: 'Tap "Pin" on "Why we sleep badly in hotels".', target: 'pin-c', setup: () => set({}), wait: 'pin', when: d => d === true, ok: 'The card gets a green edge and stays at the top of the list.' },
     { kind: 'try', head: 'Plan an evening', text: 'Tap "Plan an evening", then "Show these".', target: 'plan-pill', setup: () => set({}), on: { 'plan-open': 'plan-show' }, wait: 'plan-shown', ok: 'The app picks a set that fills your time as closely as it can: "An evening of 2: 34 min." "Open as one playlist" plays them in a row, on the phone, the Mac or the television. "Try another" gives a different set.' },
-    { kind: 'try', head: 'Watch it together', text: 'Tap the two heads on "Sourdough for beginners".', target: 'pair-b', setup: () => set({}), wait: 'together', when: d => d === true, ok: 'The heads turn purple and a purple "Together" pill appears. Tap it, and "Copy the link" gives one link that plays every Together video in order.' },
-    { kind: 'look', head: 'Cards that ask something', text: 'An amber edge and "Three months. Still?" means the video has waited three months: choose Keep, or the red bin. "SHORT" (purple) marks a clip of a minute or less: it stays out of the timed slots and has its own "Shorts" pill. "GONE?" in red means the video seems to have been taken down. "Did you finish it?" appears after you opened a video: Yes or Not yet.', target: 'stale-e', setup: () => set({}) },
+    { kind: 'try', head: 'Watch it together', text: 'Tap "Together" on "Sourdough for beginners".', target: 'pair-b', setup: () => set({}), wait: 'together', when: d => d === true, ok: 'The button turns pink and a pink "Together" pill appears. Pink means Together only. Tap it, and "Copy the link" gives one link that plays every Together video in order.' },
+    { kind: 'look', head: 'Cards that ask something', text: 'An amber edge and "Three months. Still?" means the video has waited three months: choose Keep, or the red bin. "SHORT" (grey, beside the length) marks a clip of a minute or less: it stays out of the timed slots and has its own "Shorts" pill. "GONE?" in red means the video seems to have been taken down. "Did you finish it?" appears after you opened a video: Yes or Not yet.', target: 'stale-e', setup: () => set({}) },
     { kind: 'check', head: 'Quick check', text: 'A video is 25 minutes long. Which "I have" pills show it?', answers: ['An hour and Everything', '20 min and An hour', 'Only Everything'], right: 0, ok: 'Right: 25 minutes is more than 20, so it is not under "20 min".', setup: () => set({}) },
   ]},
   { title: 'Marks and notes', icon: 'pen', steps: [
@@ -692,9 +714,9 @@ const LESSONS = [
   ]},
   { title: 'The Library', icon: 'book', steps: [
     { kind: 'try', head: 'Open the Library', text: 'Tap "Library".', target: 'tab-library', setup: () => set({}), wait: 'tab', when: d => d === 'library', ok: 'The Library turns ochre. Everything you ticked as Watched or Read is here, with its marks and notes.' },
-    { kind: 'look', head: 'What is in the Library', text: 'The heading shows how many cards and marks you have: "3 · 5 marks". Cards are grouped as This week, This month and Earlier. "With notes" shows only the cards you wrote something about. The filled tick on the right of each card marks it unwatched again. "Look again" brings old marks back to you.', target: 'review-card', setup: () => set({ tab: 'library' }) },
+    { kind: 'look', head: 'What is in the Library', text: 'The heading shows how many cards and marks you have: "3 · 5 marks". Cards are grouped as This week, This month and Earlier. "With notes" shows only the cards you wrote something about. The small "Unwatch" button on the right of each card ("Unread" for an article) sends it back to Watch. "Look again" brings old marks back to you.', target: 'review-card', setup: () => set({ tab: 'library' }) },
     { kind: 'try', head: 'Look again', text: 'Tap "Start", then "I remember".', target: 'review-start', setup: () => set({ tab: 'library' }), on: { 'review-open': 'review-remember' }, wait: 'remembered', ok: 'A mark you wrote comes back, a few a day. "I remember" sends it further off each time: three days, a week, three weeks, two months, half a year. "Again" brings it back tomorrow.' },
-    { kind: 'try', head: 'Unwatch a card', text: 'You want to watch "Open-water swimming: sighting basics" again. Tap the filled tick on its right.', target: 'untick-l1', setup: () => set({ tab: 'library' }), wait: 'unwatched', ok: 'It leaves the Library and waits on Watch, with its marks and notes kept. The message says "Unwatched — back on Watch" with Undo.' },
+    { kind: 'try', head: 'Unwatch a card', text: 'You want to watch "Open-water swimming: sighting basics" again. Tap "Unwatch" on its right.', target: 'untick-l1', setup: () => set({ tab: 'library' }), wait: 'unwatched', ok: 'It leaves the Library and waits on Watch, with its marks and notes kept. The message says "Unwatched — back on Watch" with Undo.' },
     { kind: 'check', head: 'Quick check', text: 'You unwatch a card by mistake and tap Undo. Which day does the Library show?', answers: ['The day you first watched it, not today', 'Today', 'The day you saved it'], right: 0, ok: 'Right. Undo puts the card back with its original date.', setup: () => set({ tab: 'library' }) },
   ]},
   { title: 'Topics, Find and links', icon: 'search', steps: [
@@ -709,7 +731,10 @@ const LESSONS = [
     { kind: 'look', head: 'Learn', text: 'On a video’s page, "Summarise" makes a short summary, key points and questions to check yourself. Apple Intelligence does it on your device from what was said, and nothing leaves it. The questions hide their answers until you tap. It can get things wrong: the subtitles are there to check. It needs the video’s subtitles, which the app collects quietly while it is open.', target: 'learn', setup: () => set({ item: 'a' }) },
     { kind: 'try', head: 'Export to Obsidian', text: 'You have chosen your vault and exported before. Tap "Export to Obsidian" again.', target: 'export-row', setup: () => set({ tab: 'settings', vault: true }), wait: 'export', ok: 'Only what changed is written. When nothing changed, it says "Nothing new to write" and the folder is left completely still.' },
     { kind: 'look', head: 'What goes into Obsidian', text: 'A folder called WatchLater in your vault: a note per card, a note per topic and an index. Marks become times that open YouTube at that second, and connected cards become [[links]]. A note you change in Obsidian is never replaced, and nothing is ever deleted.', target: 'obsidian-note', setup: () => set({ tab: 'settings', vault: true, report: 'Nothing new to write' }) },
-    { kind: 'look', head: 'Signs in this app', text: 'Each tab has its own colour, and a card you open keeps the colour you came from. Green number on Watch: how many are waiting. Purple: Together. Amber: a decision for you ("How long?", "Three months. Still?"). Red: remove or a problem (the bin, "GONE?", the cross that removes a link or a saved search). A filled tick on a Library card: tap to unwatch. A pencil with "3 marks · notes": you wrote something. A time chip with a triangle: tap to jump there; a coloured bar instead: a quote on an article.', target: 'tabbar', setup: () => set({}) },
+    { kind: 'look', head: 'Signs in this app', text: 'Each tab has its own colour, and a card you open keeps the colour you came from. Green number on Watch: how many are waiting. Pink: Together, and nothing else. A tick: Watched (or Read), and nothing else. A circle that fills: Pick. Grey SHORT: a minute or less. Amber: a decision for you ("How long?", "Three months. Still?"). Red: remove or a problem (the bin, "GONE?", the cross that removes a link or a saved search). A pencil with "3 marks · notes": you wrote something. A time chip with a triangle: tap to jump there; a coloured bar instead: a quote on an article.', target: 'tabbar', setup: () => set({}) },
+    { kind: 'try', head: 'How it works', text: 'In Settings, under About, tap "How it works".', target: 'row-guide', setup: () => set({ tab: 'settings' }), wait: 'guide-open', ok: 'The guide opens. It starts with the line "Course: learn it with a practice screen". Then 15 short parts, one sentence per line; 8 of them have a picture of the real screen, day and night.' },
+    { kind: 'try', head: 'A bigger picture', text: 'Numbered circles on a picture match the numbered lines. Tap the picture to see it bigger.', target: 'guide-pic', setup: () => set({ tab: 'settings', guide: 1 }), wait: 'guide-big', ok: 'The picture opens big, with Done (Escape on a Mac) to close it. Last in the guide is "Signs in this app": 16 marks and colours, each with what it means.' },
+    { kind: 'check', head: 'Quick check', text: 'What does a tick mean in this app?', answers: ['Watched (or Read), and nothing else', 'Picked, or Together, or Watched', 'The video is safe'], right: 0, ok: 'Right. Pick is a circle that fills, Together is pink, and Unwatch has its own word.', setup: () => set({}) },
     { kind: 'check', head: 'Quick check', text: 'A card has an amber edge and says "Three months. Still?". What can you do?', answers: ['Keep it, or bin it', 'Nothing: it goes away by itself', 'Mark it Together'], right: 0, ok: 'Right. The bin can be undone for a few seconds; on the other device the card simply disappears.', setup: () => set({}) },
   ]},
 ];
