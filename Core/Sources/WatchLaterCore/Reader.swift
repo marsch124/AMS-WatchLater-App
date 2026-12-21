@@ -30,15 +30,31 @@ public struct ReadingCopy: Codable, Equatable, Sendable {
     public var url: String
     public var blocks: [ReadBlock]
     public var fetchedAt: Date
+    /// 0.12: the words, counted once when the copy is made, so the reading
+    /// time never needs the whole text counted again. Copies made by 0.11 have
+    /// none (they are counted once, later); 0.11 ignores the field.
+    public var wordCount: Int?
 
-    public init(id: String, url: String, blocks: [ReadBlock], fetchedAt: Date = Date()) {
+    public init(id: String, url: String, blocks: [ReadBlock], fetchedAt: Date = Date(), wordCount: Int? = nil) {
         self.id = id; self.url = url; self.blocks = blocks; self.fetchedAt = fetchedAt
+        self.wordCount = wordCount ?? ReadingCopy.count(blocks)
     }
 
-    public var words: Int { blocks.reduce(0) { $0 + Readability.words($1.text) } }
+    static func count(_ blocks: [ReadBlock]) -> Int { blocks.reduce(0) { $0 + Readability.words($1.text) } }
 
-    /// Minutes at 230 words a minute, never under one.
-    public var minutes: Int { max(1, Int((Double(words) / Double(Page.wordsPerMinute)).rounded())) }
+    public var words: Int { wordCount ?? ReadingCopy.count(blocks) }
+
+    /// Two devices made a copy of the same card at once and iCloud kept both:
+    /// the one with the most words stays (a teaser or a cookie wall is
+    /// shorter); with as many words, the newer one.
+    public static func best(_ all: [ReadingCopy]) -> ReadingCopy? {
+        all.filter { !$0.blocks.isEmpty }.max { a, b in
+            a.words != b.words ? a.words < b.words : a.fetchedAt < b.fetchedAt
+        }
+    }
+
+    /// The reading time (0.12): words ÷ 220, rounded up, never under one.
+    public var minutes: Int { ReadTime.minutes(words: words) }
 
     // THE measure of a place in the text (0.11 review, finding 1): a share of
     // the letters — where the top block starts, plus how far down that block
@@ -180,27 +196,35 @@ public struct ReadingShelf: Sendable {
     }
 
     /// Writes a whole file (a copy, a spare) without reading what is there.
-    private func replace(_ url: URL, _ data: Data?) {
-        guard let data else { return }
-        onQueue {
+    @discardableResult
+    private func replace(_ url: URL, _ data: Data?) -> Bool {
+        guard let data else { return false }
+        return onQueue {
             var err: NSError?
+            var ok = false
             NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &err) { u in
                 try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? data.write(to: u, options: .atomic)
+                ok = (try? data.write(to: u, options: .atomic)) != nil
             }
+            return ok && err == nil
         }
     }
 
-    /// What to do with iCloud's conflict versions: merge the current file with
-    /// every version that reads, and settle only those. A current file that does
-    /// not read is never written over, and then nothing is settled.
+    /// What to do with iCloud's conflict versions: merge every one that reads
+    /// — the current file and the versions — and settle the versions. A version
+    /// that is there but does not read is removed; one that could not be had
+    /// (nil, not downloaded) is left for later. 0.12: a current file that does
+    /// not read is replaced by the best of the versions that do; when nothing
+    /// reads at all, nothing is written or settled.
     public static func settlePlan<T: Codable>(current: Data?, versions: [Data?], merge: ([T]) -> T?) -> (write: T?, settle: [Int]) {
-        guard let c = current, let cur = try? JSONDecoder.watchLater.decode(T.self, from: c) else { return (nil, []) }
-        var all = [cur], settle: [Int] = []
+        var all: [T] = current.flatMap { try? JSONDecoder.watchLater.decode(T.self, from: $0) }.map { [$0] } ?? []
+        var settle: [Int] = []
         for (i, d) in versions.enumerated() {
-            if let d, let t = try? JSONDecoder.watchLater.decode(T.self, from: d) { all.append(t); settle.append(i) }
+            guard let d else { continue }
+            if let t = try? JSONDecoder.watchLater.decode(T.self, from: d) { all.append(t) }
+            settle.append(i)
         }
-        guard !settle.isEmpty else { return (nil, []) }
+        guard !settle.isEmpty, !all.isEmpty else { return (nil, []) }
         return (merge(all), settle)
     }
 
@@ -250,8 +274,53 @@ public struct ReadingShelf: Sendable {
     }
 
     /// Replaces the copy (off the main thread; the old one is never read first).
-    public func write(_ c: ReadingCopy) {
+    /// Answers whether it is on disk now.
+    @discardableResult
+    public func write(_ c: ReadingCopy) -> Bool {
         replace(copyURL(c.id), try? JSONEncoder.watchLater.encode(c))
+    }
+
+    /// A copy made without being asked for (0.12: at save time, or by the
+    /// page opening): written only when there is no copy at all — here or
+    /// still in iCloud. An existing copy is replaced only by "Make a new copy".
+    /// Answers whether it was written. Call it on `ReadingShelf.queue`.
+    @discardableResult
+    public func writeIfMissing(_ c: ReadingCopy, replacingUnreadable: Bool = false) -> Bool {
+        onQueue {
+            switch CloudFile.state(copyURL(c.id)) {
+            case .inCloud: return false
+            // A file there counts as a copy, even one that does not read —
+            // only opening the card (which shows why) may replace that one.
+            case .here: if !replacingUnreadable || read(c.id) != nil { return false }
+            case .none: break
+            }
+            return write(c)
+        }
+    }
+
+    /// The copy file's date (it tells a changed copy from a counted one).
+    public func copyDate(_ id: String) -> Date? {
+        (try? URL(fileURLWithPath: copyURL(id).path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
+
+    /// What is known about a card's copy for its reading time (0.12): none,
+    /// still in iCloud (asked for now), unchanged since `knownDate`, or
+    /// counted — its words and its file's date. Off the main thread.
+    public func wordLook(_ id: String, knownDate: Date?) -> WordLook {
+        let u = copyURL(id)
+        switch CloudFile.state(u) {
+        case .none: return .none
+        case .inCloud:
+            try? FileManager.default.startDownloadingUbiquitousItem(at: u)
+            return .inCloud
+        case .here:
+            // Two devices made a copy at once: the better one stays (0.12).
+            if ReadingShelf.hasConflicts(u) { settleConflicts(u, ReadingCopy.self, merge: ReadingCopy.best) }
+            let date = copyDate(id) ?? .distantPast
+            if let knownDate, knownDate == date { return .unchanged }
+            guard let c = read(id) else { return .none }
+            return .counted(words: c.words, date: date)
+        }
     }
 
     /// "Make a new copy": the old copy waits beside it, for Undo, until the next launch.
@@ -418,6 +487,12 @@ public struct ReadingShelf: Sendable {
         }
         return out
     }
+}
+
+/// A copy's word count as a look at the shelf found it (see `wordLook`).
+public enum WordLook: Equatable, Sendable {
+    case none, inCloud, unchanged
+    case counted(words: Int, date: Date)
 }
 
 /// A value set inside a coordinated write.

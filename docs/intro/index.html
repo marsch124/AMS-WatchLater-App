@@ -3,7 +3,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* Watch Later Tour: chapter rail on the left, coach card + a pretend iPhone on the right. Same engine as the other AMS tours.
-   Based on AMS Watch Later 0.11 (Read later). Update this tour in the release that changes a taught screen. */
+   Based on AMS Watch Later 0.12 (Read later, short reads, quotes). Update this tour in the release that changes a taught screen. */
 :root {
   --bg: #F4F6F7; --panel: #FFFFFF; --fg: #16232A; --muted: #5F7078; --line: #E2E8EA;
   --accent: #4F46E5; --accent-soft: #E9E8FB; --good: #15803D; --good-soft: #E3F4E8; --warn: #C2410C;
@@ -361,7 +361,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 
 /* ---------- The pretend app: made-up videos, articles, channels and dates only ---------- */
 const APP = {
-  key: 'watchlater', name: 'Watch Later Tour', written: 'AMS Watch Later 0.11', logo: 'play',
+  key: 'watchlater', name: 'Watch Later Tour', written: 'AMS Watch Later 0.12', logo: 'play',
   finish: [
     'Open YouTube (or any page in Safari) on your iPhone. Tap Share, scroll the row of apps to the end, tap More and then WatchLater. Check the toast "Saved to WatchLater", then open the app and find the new card on Watch.',
     'On Watch, tap "20 min" under "I have", then "Everything". Tap "Plan an evening", choose a time and tap "Show these". Look for "Open as one playlist".',
@@ -379,7 +379,7 @@ const DOT = ' · ';
 const mkV = () => [
   { id: 'a', title: 'How to build a cold frame in a weekend', ch: 'Garden Notes', kind: 'video', sec: 780, saved: 3, tags: ['garden'], note: 'Try it with the old window', body: '', marks: [], watched: null, said: [[200, 'the glass lid should sit at an angle of about thirty degrees'], [420, 'water it in the morning, never at night']] },
   { id: 'b', title: 'Sourdough for beginners: a calm guide', ch: 'Slow Kitchen', kind: 'video', sec: 1260, saved: 9, tags: ['baking'], note: '', body: '', marks: [], watched: null, said: [] },
-  { id: 'c', title: 'Why we sleep badly in hotels', ch: 'The Quiet Journal', kind: 'article', sec: 480, saved: 5, tags: ['sleep'], note: '', body: '', marks: [{ sec: null, at: 0.35, text: 'The first night in a new place, half the brain stays on watch' }], watched: null, said: [], read: 0.4,
+  { id: 'c', title: 'Why we sleep badly in hotels', ch: 'The Quiet Journal', kind: 'article', sec: 480, min: 4, saved: 5, tags: ['sleep'], note: '', body: '', marks: [{ sec: null, at: 0.35, text: 'The first night in a new place, half the brain stays on watch' }], watched: null, said: [], read: 0.4,
     text: [['p', 'Most people sleep worse on their first night away. The bed is fine, the room is quiet, and still the night feels thin.'], ['h', 'Half awake on purpose'], ['p', 'Researchers found that on a first night in a new place, one half of the brain sleeps less deeply than the other. It keeps listening for anything unusual.'], ['p', 'By the second night the watch is lifted, and sleep is as deep as at home.'], ['h', 'What helps'], ['p', 'Bring something that smells of home, keep the same bedtime, and book two nights rather than one when it matters.']] },
   { id: 'g', title: 'The case for slow mornings', ch: 'Field Notes', kind: 'article', sec: 360, saved: 1, tags: [], note: '', body: '', marks: [], watched: null, said: [], nocopy: true },
   { id: 'd', title: 'Mending a bike tyre in four minutes', ch: 'Wheel Works', kind: 'video', sec: 240, saved: 1, tags: ['bikes'], note: '', body: '', marks: [], watched: null, said: [] },
@@ -392,7 +392,7 @@ const mkV = () => [
 const NEWV = { id: 'n', title: '', url: 'www.youtube.com/watch?v=Qm4rT8x', ch: '', kind: 'video', sec: null, saved: 0, tags: [], note: '', body: '', marks: [], watched: null, said: [] };
 const START = () => ({ tab: 'watch', bucket: 'everything', shortsOnly: false, togetherOnly: false, V: mkV(), added: false, plan: null, planSheet: false, budget: 45,
   addSheet: false, addText: '', item: null, itemFrom: 'watch', share: null, toast: '', toastUndo: null, picked: [], mtext: '', mtime: '', learn: false,
-  review: null, keeping: false, linkPick: false, topic: null, fq: '', fplace: 'everywhere', fnotes: false, saves: [], report: '', vault: false, links: {}, openLink: false });
+  review: null, keeping: false, quoteAt: null, shortRead: false, linkPick: false, topic: null, fq: '', fplace: 'everywhere', fnotes: false, saves: [], report: '', vault: false, links: {}, openLink: false });
 let S = START();
 const set = o => { S = Object.assign(START(), o); };      // full reset, then what the step needs
 const timers = [];
@@ -472,10 +472,14 @@ function watchHTML() {
 
 /* ---------- Read (0.11): articles and pages ---------- */
 function readHTML() {
-  const all = openList().filter(v => !isTimed(v)).sort((a, b) => a.saved - b.saved);
-  const mins = Math.floor(all.reduce((a, v) => a + (v.sec || 0), 0) / 60);
-  return `<div class="scr"><div class="wl-ttl"><h1>Read</h1><span>${all.length}${DOT}${mins} min</span></div>
-  ${all.length ? all.map(readRow).join('') : `<div class="wl-empty">${ico('doc', 44).replace('class="g"', 'class="g" style="color:var(--ac)"')}<b>Nothing to read.</b>Share an article to WatchLater, or paste its link with Add. It waits here, with a clean copy to read.</div>`}
+  const every = openList().filter(v => !isTimed(v)).sort((a, b) => a.saved - b.saved);
+  // 0.12: the time comes from the clean copy (v.min); Under 5 min keeps copies of 5 min or less.
+  const all = S.shortRead ? every.filter(v => v.min && v.min <= 5) : every;
+  // Minutes beside the heading only when every article has its copy.
+  const mins = all.length && all.every(v => v.min) ? all.reduce((a, v) => a + v.min, 0) : 0;
+  return `<div class="scr"><div class="wl-ttl"><h1>Read</h1><span>${all.length}${mins ? DOT + mins + ' min' : ''}</span></div>
+  ${every.length ? `<div class="wl-flow">${pill('All', !S.shortRead, 'read-all', null, 'read-all')}${pill('5 min or less', S.shortRead, 'read-short', null, 'read-short')}</div>` : ''}
+  ${all.length ? all.map(readRow).join('') : every.length ? `<div class="wl-empty"><b>No short reads yet — copies are still being made</b>All shows every article.</div>` : `<div class="wl-empty">${ico('doc', 44).replace('class="g"', 'class="g" style="color:var(--ac)"')}<b>Nothing to read.</b>Share an article to WatchLater, or paste its link with Add. It waits here, with a clean copy to read.</div>`}
   <div style="height:56px"></div></div>
   <button class="wl-add" data-act="add-open" data-t="read-add">${ico('plus', 20)}Add</button>`;
 }
@@ -484,7 +488,7 @@ function readLine(p, t, bare) {
 }
 function readRow(v) {
   const know = [v.marks.length ? v.marks.length + ' kept' : '', v.body.trim() ? 'notes' : ''].filter(Boolean).join(DOT);
-  return `<button class="wl-rr" data-act="open" data-id="${v.id}" data-t="read-${v.id}"><span class="top"><span class="wl-rp">${ico('doc', 26)}</span><span style="flex:1;min-width:0"><span class="wl-t">${esc(v.title)}</span><span class="wl-mt">${esc(v.ch)}${DOT}${Math.max(1, Math.floor(v.sec / 60))} min read</span>${know ? `<span class="wl-mt" style="color:var(--ik)">${ico('pen', 13).replace('class="g"', 'class="g" style="vertical-align:-2px;color:var(--ac)"')} ${know}</span>` : ''}</span></span>${v.read > 0.01 ? readLine(v.read, 'progress-' + v.id) : ''}</button>`;
+  return `<button class="wl-rr" data-act="open" data-id="${v.id}" data-t="read-${v.id}"><span class="top"><span class="wl-rp">${ico('doc', 26)}</span><span style="flex:1;min-width:0"><span class="wl-t">${esc(v.title)}</span><span class="wl-mt">${esc(v.ch)}${v.min ? DOT + v.min + ' min' : ''}</span>${know ? `<span class="wl-mt" style="color:var(--ik)">${ico('pen', 13).replace('class="g"', 'class="g" style="vertical-align:-2px;color:var(--ac)"')} ${know}</span>` : ''}</span></span>${v.read > 0.01 ? readLine(v.read, 'progress-' + v.id) : ''}</button>`;
 }
 
 /* ---------- Library, Topics, Find, Settings ---------- */
@@ -548,7 +552,7 @@ function settingsHTML() {
   ${S.report ? `<div class="wl-rep" data-t="report">${esc(S.report)}</div>` : ''}
   <p class="wl-msg" data-t="obsidian-note">The notes go into a folder called WatchLater in your vault: one per card with its summary, marks and notes, one per topic, and an index. A note you change in Obsidian is never replaced, and nothing is ever deleted.</p>
   <div class="wl-hd">Saving</div><div class="wl-grp">${r('play', 'Save from the phone', 'Share sheet')}</div>
-  <div class="wl-hd">About</div><div class="wl-grp">${r('book', 'How it works', '', 'guide-open', 'row-guide')}${r('sprout', 'What’s new', 'v0.11')}</div><div style="height:30px"></div></div>`;
+  <div class="wl-hd">About</div><div class="wl-grp">${r('book', 'How it works', '', 'guide-open', 'row-guide')}${r('sprout', 'What’s new', 'v0.12')}</div><div style="height:30px"></div></div>`;
 }
 
 /* ---------- A card's own page ---------- */
@@ -557,9 +561,9 @@ function itemHTML() {
   const links = (S.links[v.id] || []).map(vOf);
   return `<div class="wl-sheet item"><div class="scr"><div class="wl-sh"><span class="wl-kind">${v.kind.toUpperCase()}</span><button class="wl-x" data-act="item-close" data-t="item-close" aria-label="Close">${ico('cross', 18)}</button></div>
   ${timed ? `<div class="wl-vid" data-t="media">${ico('play', 48)}<span>${clk(200)}</span></div>` : ''}
-  <h2 class="wl-h2">${esc(v.title)}</h2><div class="wl-sm" style="margin-bottom:${timed ? 14 : 6}px">${esc(v.ch)}${timed ? '' : DOT + Math.max(1, Math.floor(v.sec / 60)) + ' min read'}${DOT}saved ${rel(v.saved)}</div>
+  <h2 class="wl-h2">${esc(v.title)}</h2><div class="wl-sm" style="margin-bottom:${timed ? 14 : 6}px">${esc(v.ch)}${timed || !v.min ? '' : DOT + v.min + ' min'}${DOT}saved ${rel(v.saved)}</div>
   ${timed ? '' : v.nocopy ? `<div class="wl-box" data-t="read-trouble"><p style="margin:0 0 10px;font-size:15px">This page has no clean text to show — it may be behind a paywall, or built only with scripts.</p><button class="wl-go" data-act="open-page" data-t="open-page">Open the page</button></div>`
-    : `<button class="wl-orig" data-act="open-page">Open the page</button><div class="wl-text" data-t="read-text">${(v.text || []).map(b => b[0] === 'h' ? `<h3>${esc(b[1])}</h3>` : `<p>${esc(b[1])}</p>`).join('')}</div>`}
+    : `<button class="wl-orig" data-act="open-page">Open the page</button><div class="wl-text" data-t="read-text">${(v.text || []).map((b, i) => b[0] === 'h' ? `<h3>${esc(b[1])}</h3>` : `<p data-act="quote" data-id="${i}" data-t="read-p-${i}" style="cursor:pointer">${esc(b[1])}</p>`).join('')}</div>`}
   ${timed ? `<div class="wl-box"><div class="wl-sec">${timed ? 'Mark a moment' : 'Keep a quote or a thought'}</div><div class="wl-ln">${timed ? `<input class="tm" data-in="mtime" data-t="mark-time" placeholder="12:34" value="${esc(S.mtime)}">` : ''}<input class="tx" data-in="mtext" data-t="mark-text" placeholder="${timed ? 'What is worth keeping here?' : 'A quote, or what you think'}" value="${esc(S.mtext)}"></div>
     <div class="wl-row2"><button class="wl-go" data-act="mark-add" data-t="mark-add">${timed ? 'Mark' : 'Keep'}</button>${timed ? '<span class="wl-sm" style="font-size:14px">Empty time = the second the video is at</span>' : ''}</div></div>` : ''}
   ${marks.length ? `<div class="wl-sec">${timed ? 'Marks' : 'Kept'} · ${marks.length}</div>${marks.map((m, i) => `<div class="wl-mark">${m.sec != null ? `<button class="wl-tm" data-act="jump" data-id="${m.sec}" data-t="mark-jump-${i}">${ico('play', 13)}${clk(m.sec)}</button>` : m.at != null ? `<button class="wl-at" data-act="goto" data-id="${m.at}" data-t="mark-at-${i}">at ${Math.round(m.at * 100)} %</button>` : '<span style="width:3px;align-self:stretch;background:var(--ac)"></span>'}<span class="x">${esc(m.text)}</span><button class="wl-ib red" data-act="soon" style="width:32px;height:32px" aria-label="Remove mark">${ico('bin', 15)}</button></div>`).join('')}` : ''}
@@ -578,8 +582,8 @@ function readBar(v) {
   const p = v.read || 0;
   return `<div style="height:24px"></div><div class="wl-rbar" data-t="read-bar">${v.nocopy ? '' : readLine(p, null, true)}
   ${S.keeping ? `<div class="wl-ln" style="margin-top:8px"><input class="tx" data-in="mtext" data-t="keep-text" placeholder="A quote, or what you think" value="${esc(S.mtext)}"><button class="wl-go" data-act="mark-add" data-t="keep-save">Keep</button></div>
-    <div class="wl-row2" style="justify-content:space-between"><span class="wl-sm" style="font-size:13px">${v.nocopy ? '' : 'Kept at ' + Math.round(p * 100) + ' % of the text'}</span><button class="wl-orig" style="margin:0" data-act="keep-cancel">Cancel</button></div>`
-  : `<div class="wl-row2" style="justify-content:space-between;margin-top:8px"><button class="wl-q" data-act="keep-open" data-t="keep-thought" style="display:flex;gap:6px;align-items:center">${ico('pen', 16)}Keep a thought</button><button class="wl-go" data-act="item-done" data-id="${v.id}" data-t="read-done">Done reading</button></div>`}</div>`;
+    <div class="wl-row2" style="justify-content:space-between"><span class="wl-sm" style="font-size:13px">${v.nocopy ? '' : 'Kept at ' + Math.round((S.quoteAt ?? p) * 100) + ' % of the text'}</span><button class="wl-orig" style="margin:0" data-act="keep-cancel">Cancel</button></div>`
+  : `${v.nocopy ? '' : '<div class="wl-sm" style="font-size:13px;margin-top:6px">Or hold a paragraph to quote it</div>'}<div class="wl-row2" style="justify-content:space-between;margin-top:8px"><button class="wl-q" data-act="keep-open" data-t="keep-thought" style="display:flex;gap:6px;align-items:center">${ico('pen', 16)}Keep a thought</button><button class="wl-go" data-act="item-done" data-id="${v.id}" data-t="read-done">Done reading</button></div>`}</div>`;
 }
 
 /* ---------- Sheets and the pretend share ---------- */
@@ -682,7 +686,14 @@ function act(a, id, el) {
     case 'open-page': toast('Practice copy: Safari would open the page.'); emit('open-page'); break;
     case 'goto': toast('The page scrolls back to ' + Math.round(+id * 100) + ' %.'); emit('goto', +id); break;
     case 'keep-open': S.keeping = true; renderStage(); emit('keep-open'); break;
-    case 'keep-cancel': S.keeping = false; S.mtext = ''; renderStage(); break;
+    case 'keep-cancel': S.keeping = false; S.mtext = ''; S.quoteAt = null; renderStage(); break;
+    case 'read-all': S.shortRead = false; renderStage(); emit('read-all'); break;
+    case 'read-short': S.shortRead = true; renderStage(); emit('read-short'); break;
+    case 'quote': { const v3 = vOf(S.item), blocks = v3.text || [], i = +id;
+      // Where the paragraph starts, as a share of the letters (the app's measure).
+      const len = blocks.map(b => Math.max(1, b[1].length)), tot = len.reduce((a, b) => a + b, 0);
+      S.quoteAt = len.slice(0, i).reduce((a, b) => a + b, 0) / tot;
+      const q = '“' + blocks[i][1] + '”'; S.mtext = S.mtext.trim() ? S.mtext.trim() + '\n' + q : q; S.keeping = true; renderStage(); emit('quote', i); break; }
     case 'pick': { const i = S.picked.indexOf(id); if (i >= 0) S.picked.splice(i, 1); else S.picked.push(id); renderStage(); emit('pick', i < 0); break; }
     case 'guide-open': S.guide = 1; renderStage(); emit('guide-open'); break;
     case 'guide-big': S.guide = 2; renderStage(); emit('guide-big'); break;
@@ -712,7 +723,7 @@ function act(a, id, el) {
     case 'mark-add': { const v2 = vOf(S.item); if (!S.mtext.trim()) { toast('Write what is worth keeping first.'); break; }
       let sec = null; if (isTimed(v2)) { const t = S.mtime.trim(); if (t) { const p = t.split(':').map(Number); sec = p.length === 2 ? p[0] * 60 + p[1] : p[0] * 60; if (isNaN(sec)) { toast('That time is not one I can read — try 12:34, or 12 for twelve minutes.'); break; } } else sec = 200; }
       if (isTimed(v2)) { v2.marks.push({ sec, text: S.mtext.trim() }); S.mtext = ''; S.mtime = ''; renderStage(); emit('marked'); break; }
-      const at = v2.nocopy ? null : (v2.read || 0); v2.marks.push({ sec: null, at, text: S.mtext.trim() }); S.mtext = ''; S.keeping = false; renderStage();
+      const at = v2.nocopy ? null : (S.quoteAt ?? v2.read ?? 0); v2.marks.push({ sec: null, at, text: S.mtext.trim() }); S.mtext = ''; S.keeping = false; S.quoteAt = null; renderStage();
       toast(at == null ? 'Kept' : 'Kept at ' + Math.round(at * 100) + ' %'); emit('marked'); break; }
     case 'learn-go': S.learn = true; renderStage(); emit('learn'); break;
     case 'review-open': S.review = { i: 0 }; renderStage(); emit('review-open'); break;
@@ -769,10 +780,12 @@ const LESSONS = [
   ]},
   { title: 'Read later', icon: 'doc', steps: [
     { kind: 'try', head: 'Open Read', text: 'Tap "Read" in the tab bar.', target: 'tab-read', setup: () => set({}), wait: 'tab', when: d => d === 'read', ok: 'Read turns indigo. Articles and pages wait here; Watch keeps videos and podcasts.' },
-    { kind: 'look', head: 'An article waiting', text: 'Each row shows the picture, the title, the site and the minutes it takes to read. The thin line and "40 % read" show how far you got. "1 kept" says you kept one thought from it. The number on the Read tab is how many articles wait.', target: 'read-c', setup: () => set({ tab: 'read' }) },
+    { kind: 'look', head: 'An article waiting', text: 'Each row shows the picture, the title, the site and, once its clean copy is made, the minutes it takes to read ("4 min"). The app makes that copy by itself soon after you save, one at a time, on Wi-Fi, while it is open; without a copy the row shows no time. The minutes beside "Read" show only once every article has its copy. The thin line and "40 % read" show how far you got. "1 kept" says you kept one thought from it. The number on the Read tab is how many articles wait.', target: 'read-c', setup: () => set({ tab: 'read' }) },
+    { kind: 'try', head: 'Short reads', text: 'Tap "5 min or less".', target: 'read-short', setup: () => set({ tab: 'read' }), wait: 'read-short', ok: 'Only the articles whose clean copy takes five minutes or less stay. "The case for slow mornings" has no copy yet, so it has no time and is left out. "All" shows every article again.' },
     { kind: 'try', head: 'Open it', text: 'Tap "Why we sleep badly in hotels".', target: 'read-c', setup: () => set({ tab: 'read' }), wait: 'open-item', ok: 'It opens as a clean page: only the words, no adverts or menus. The app keeps this copy, so it reads without internet, and it opens where you stopped.' },
     { kind: 'try', head: 'Back to a thought', text: 'Under the text, tap "at 35 %" beside your thought.', target: 'mark-at-0', setup: () => set({ tab: 'read', item: 'c' }), wait: 'goto', ok: 'The page scrolls back to the spot where you kept it. Thoughts are listed in the order they come in the text.' },
     { kind: 'try', head: 'Keep a thought', text: 'Tap "Keep a thought" at the bottom, then "Keep".', target: 'keep-thought', setup: () => set({ tab: 'read', item: 'c', mtext: 'Book two nights when it matters' }), on: { 'keep-open': 'keep-save' }, wait: 'marked', ok: 'The thought is kept with your place: "at 40 %". The message says "Kept at 40 %".' },
+    { kind: 'try', head: 'Quote a paragraph', text: 'In the app you press and hold a paragraph (right-click on the Mac) and choose "Keep as a thought". Here, tap the paragraph that starts "Researchers found", then "Keep".', target: 'read-p-2', setup: () => set({ tab: 'read', item: 'c' }), on: { quote: 'keep-save' }, wait: 'marked', ok: 'The paragraph is kept in “curly quotes”, at the place where it starts. Before Keep you can trim it or add your own words; Cancel keeps nothing.' },
     { kind: 'try', head: 'Done reading', text: 'Tap "Done reading".', target: 'read-done', setup: () => set({ tab: 'read', item: 'c' }), wait: 'watched', ok: 'The article moves to the Library with everything you kept. In the Library, "Unread" sends it back to Read.' },
     { kind: 'look', head: 'No clean copy?', text: 'Sometimes there is no clean text: no internet the first time, a page behind a paywall, or one that takes longer than 15 seconds. The page then says why in one sentence, and "Open the page" opens it in Safari. You can still keep thoughts.', target: 'read-trouble', setup: () => set({ tab: 'read', item: 'g' }) },
     { kind: 'check', head: 'Quick check', text: 'You kept a thought "at 35 %" and tap it later. What happens?', answers: ['The page scrolls back to that spot', 'The article opens in Safari', 'The thought is removed'], right: 0, ok: 'Right. The place travels with the thought, on the iPhone and on the Mac.', setup: () => set({ tab: 'read', item: 'c' }) },

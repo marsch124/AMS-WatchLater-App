@@ -312,6 +312,15 @@ final class WatchLaterUITests: XCTestCase {
         #endif
     }
 
+    /// Test 13 (0.12) — Short reads: the Read tab has All and Under 5 min,
+    /// found by their identifiers.
+    func testReadTabHasShortReadFilters() {
+        let app = launch(seeded: true)
+        tap(app, "tab-read")
+        XCTAssertTrue(waitFor(app, "wl-read-short"), "Under 5 min is there")
+        XCTAssertTrue(waitFor(app, "wl-read-all"), "and All beside it")
+    }
+
     /// Test 11 (0.10) — How it works is a picture guide: parts with pictures that
     /// open bigger, and "Signs in this app" at the end. Found by identifiers only.
     func testHowItWorksShowsPicturesAndSigns() {
@@ -437,9 +446,11 @@ final class WatchLaterUITests: XCTestCase {
         fresh()
         tap(app, "tab-read")
         XCTAssertTrue(waitFor(app, "wl-open-seed-bread"))
+        // 0.12: the filters, and "6 min" on the long read (bread).
         guideShot(app, "read", top: frame(app, "wl-screen-read").minY - 8,
                   bottom: frame(app, "wl-open-seed-bread").maxY + 8, circles: [
-                    (1, "wl-open-seed-article", .leading), (2, "wl-read-progress-seed-walk", .leading)])
+                    (1, "wl-read-short", .trailing), (2, "wl-open-seed-article", .leading),
+                    (3, "wl-read-progress-seed-walk", .leading)])
         tap(app, "wl-open-seed-article")
         XCTAssertTrue(waitFor(app, "wl-reader-text"))
         let bar = frame(app, "wl-reader-progress")
@@ -458,8 +469,8 @@ final class WatchLaterUITests: XCTestCase {
         }
         let heading = app.staticTexts["When it goes wrong"].frame
         guideShot(app, "read~2", top: heading.minY - 12, bottom: frame(app, "wl-reader-done").maxY + 10, circles: [
-                    (4, "wl-mark-at-0", .leading), (5, "wl-reader-keep", .top), (6, "wl-reader-done", .top)],
-                  points: [(3, CGPoint(x: heading.maxX + 28, y: heading.midY))])
+                    (5, "wl-mark-at-0", .leading), (6, "wl-reader-keep", .top), (7, "wl-reader-done", .top)],
+                  points: [(4, CGPoint(x: heading.maxX + 28, y: heading.midY))])
 
         // Library, then Learn on the seeded lecture.
         fresh()

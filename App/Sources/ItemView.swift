@@ -42,6 +42,8 @@ struct ItemView: View {
     @State var jumpTo: Double?
     @State var keeping = false
     @State var keepAt: Double = 0
+    /// 0.12: a paragraph being kept as a thought — where it starts (0 … 1).
+    @State var quoteAt: Double?
     @Environment(\.scenePhase) var scenePhase
 
     enum Field { case time, text, body, tags }
@@ -281,22 +283,30 @@ struct ItemView: View {
                         .focused($focus, equals: .time)
                         .accessibilityIdentifier("wl-mark-time")
                 }
-                // One line, so Return means "mark it" — on the phone the keyboard
-                // covers the Mark button (CI's iPhone found that), and Return is
-                // where the thumb already is.
-                TextField(v.kind.isTimed ? "What is worth keeping here?" : "A quote, or what you think",
-                          text: $markText)
-                    .textFieldStyle(.plain).font(Type.body).foregroundStyle(Paper.ink)
-                    .submitLabel(.done)
-                    .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Paper.card)
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.line)))
-                    .focused($focus, equals: .text)
-                    .onSubmit { Task { await addMark(v) } }
-                    .accessibilityIdentifier("wl-mark-text")
+                if v.kind.isTimed {
+                    // One line, so Return means "mark it" — on the phone the keyboard
+                    // covers the Mark button (CI's iPhone found that), and Return is
+                    // where the thumb already is.
+                    TextField("What is worth keeping here?", text: $markText)
+                        .textFieldStyle(.plain).font(Type.body).foregroundStyle(Paper.ink)
+                        .submitLabel(.done)
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Paper.card)
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.line)))
+                        .focused($focus, equals: .text)
+                        .onSubmit { Task { await addMark(v) } }
+                        .accessibilityIdentifier("wl-mark-text")
+                } else {
+                    // An article's thought (0.12): it grows, Return is a new line,
+                    // Keep (⌘↩ on the Mac) keeps it; a quote gets room to be trimmed.
+                    thoughtBox(fill: Paper.card, lines: quoteAt != nil ? 10 : 3, identifier: "wl-mark-text") { cancelThought() }
+                }
             }
             HStack(spacing: 10) {
-                GoButton(title: v.kind.isTimed ? "Mark" : "Keep", identifier: "wl-mark-add") {
+                GoButton(title: v.kind.isTimed ? "Mark" : "Keep",
+                         // ⌘↩ (and its label) only while the box has the focus — when the key works.
+                         keys: v.kind.isTimed || focus != .text ? nil : ItemView.keepKeys,
+                         shortcut: v.kind.isTimed || focus != .text ? nil : ItemView.keepShortcut, identifier: "wl-mark-add") {
                     Task { await addMark(v) }
                 }
                 if v.kind.isTimed {
@@ -304,9 +314,39 @@ struct ItemView: View {
                                                 : "Type the time, like 12:34 or 12")
                         // On the phone the keyboard covers this button; its ✓ key marks too.
                         .font(Type.small).foregroundStyle(Paper.inkSoft)
+                } else if let q = quoteAt {
+                    Text("Kept at \(Int((q * 100).rounded())) % — where the paragraph starts")
+                        .font(Type.small).foregroundStyle(Paper.inkSoft)
                 } else if case .ready = reading {
-                    KeepsPlace(tracker: tracker)
+                    VStack(alignment: .leading, spacing: 2) {
+                        KeepsPlace(tracker: tracker)
+                        #if os(macOS)
+                        Text("Or right-click a paragraph to quote it").font(Type.small).foregroundStyle(Paper.inkSoft)
+                        #else
+                        Text("Or hold a paragraph to quote it").font(Type.small).foregroundStyle(Paper.inkSoft)
+                        #endif
+                    }
                 }
+                #if os(macOS)
+                if !v.kind.isTimed {
+                    // The wide Mac composer: always a Cancel for an article. Escape
+                    // cancels only while the thought box has the focus — never a
+                    // thought wiped by Escape in Tags or Notes.
+                    Spacer(minLength: 0)
+                    Button("Cancel") { cancelThought() }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Paper.accent).buttonStyle(.plain)
+                        .keyboardShortcut(focus == .text ? KeyboardShortcut.cancelAction : nil)
+                        .accessibilityIdentifier("wl-mark-cancel")
+                }
+                #else
+                if quoteAt != nil {
+                    Spacer(minLength: 0)
+                    Button("Cancel") { cancelThought() }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Paper.accent).buttonStyle(.plain)
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("wl-mark-cancel")
+                }
+                #endif
             }
             if let markMissing {
                 Text(markMissing).font(Type.body).foregroundStyle(Paper.amber)
@@ -316,6 +356,9 @@ struct ItemView: View {
         .padding(14)
         .modifier(CardFrame())
     }
+
+    /// Cancel on an article's thought: the words go, nothing is kept.
+    func cancelThought() { markText = ""; markMissing = nil; quoteAt = nil; keeping = false; focus = nil }
 
     func addMark(_ v: Video) async {
         var seconds: Int? = nil
@@ -339,7 +382,9 @@ struct ItemView: View {
         }
         // A place only with the clean text on screen — never a dead "at 0 %" (finding 5).
         store.addMark(to: v.id, seconds: seconds, text: text,
-                      at: v.kind.isReading && reading.copy != nil ? tracker.at : nil)
+                      at: v.kind.isReading && reading.copy != nil ? (quoteAt ?? tracker.at) : nil)
+        quoteAt = nil
+        keeping = false
         markText = ""
         markTime = ""
         markMissing = nil

@@ -154,12 +154,18 @@ struct Pill: View {
 struct GoButton: View {
     let title: String
     var tint: AnyShapeStyle = AnyShapeStyle(Paper.accent)
+    /// The keys, shown inside the button (his rule), e.g. "⌘↩" on the Mac.
+    var keys: String? = nil
+    var shortcut: KeyboardShortcut? = nil
     let identifier: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(title)
+            HStack(spacing: 6) {
+                Text(title)
+                if let keys { Text(keys).font(.system(size: 13, weight: .medium)).opacity(0.8) }
+            }
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Paper.onAccent)
                 .padding(.horizontal, 22)
@@ -168,6 +174,7 @@ struct GoButton: View {
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint))
         }
         .buttonStyle(.plain)
+        .keyboardShortcut(shortcut)
         .accessibilityIdentifier(identifier)
     }
 }

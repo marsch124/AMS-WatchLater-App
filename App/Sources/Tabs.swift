@@ -242,6 +242,7 @@ struct ThumbImage: View {
 }
 
 struct ItemRow<Detail: View>: View {
+    @EnvironmentObject private var store: Store
     let item: Video
     var meta: String? = nil
     /// Room kept free on the right for a button laid over the row.
@@ -283,8 +284,10 @@ struct ItemRow<Detail: View>: View {
     }
 
     private var lengthBadge: String? {
+        // 0.12: an article's time is its clean copy's — nothing without one.
+        guard item.kind.isTimed else { return ReadTime.articleMinutes(item, words: store.readWords).map { "\($0) min" } }
         guard let s = item.seconds else { return nil }
-        return item.kind.isTimed ? Clock.badge(s) : "\(max(1, s / 60)) min"
+        return Clock.badge(s)
     }
 
     private var defaultMeta: String {

@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import SwiftUI
 import WatchLaterCore
 #if os(iOS)
@@ -47,6 +48,50 @@ final class Store: ObservableObject {
     /// Each place or mark-place file's date at the last look, so unchanged files are skipped.
     private var shelfDates: [String: Date] = [:]
     private var scanning = false
+    /// 0.12 Short reads: each copy's word count, by card id — kept on this
+    /// device with its file's date, so a row never opens a copy to draw.
+    @Published private(set) var readWords: [String: Int] = [:]
+    private var wordDates: [String: Date] = [:]
+    private var wordScanning = false
+    /// A look at the words was asked for while one ran: one more follows.
+    private var wordRescan = false
+    /// When each copy was written here, so a look that began earlier does not undo it.
+    private var wordsWritten: [String: Date] = [:]
+    /// Cards saved on this device — by card id or by link (the share sheet
+    /// knows only the link) — with when. Their copy is made at once; other
+    /// cards wait 10 min. Kept in UserDefaults for a day, so a quit loses none.
+    private var savedHere: [String: Date] = [:]
+    /// The connection: any at all, and one that is not mobile data or Low Data Mode.
+    @Published private(set) var online = true
+    @Published private(set) var cheapNetwork = true
+    private var network: NWPathMonitor?
+    /// iCloud has listed the reading copies (a new phone waits for that).
+    private var cloudListed = false
+    private var readingQuery: NSMetadataQuery?
+    /// The maker's first fetch waits 2 minutes after launch, so copies the
+    /// other device made can arrive first (an update from 0.11 included).
+    private let launchedAt = Date()
+    static let makerStartDelay: TimeInterval = 120
+    /// 0.12 Copy at save: the copy being made for a card — the page opening
+    /// and the background maker share it, so there is never a second one.
+    private var copyJobs: [String: Task<CopyResult, Never>] = [:]
+    /// Which of those fetches are the maker's, Wi-Fi only.
+    private var wifiOnlyJobs: Set<String> = []
+    /// Tries that did not work, kept on this device only (never in the list).
+    /// Published: "no clean text" changes the Read heading's minutes.
+    @Published private var copyTries: [String: CopyTry] = [:]
+    /// Copies that are in iCloud but not on this device yet.
+    @Published private var copiesInCloud: Set<String> = []
+    private var makerRunning = false
+    private var makerWake: Task<Void, Never>?
+    /// The end of the 2-minute start wait: its own wake, never cancelled by the maker.
+    private var startWake: Task<Void, Never>?
+    /// While copies are still coming from iCloud: a look every 30 s, until none is left.
+    private var cloudRecheck: Task<Void, Never>?
+    /// Read cards already seen, so only a new one wakes the maker.
+    private var seenReadIDs: Set<String> = []
+    /// The app is in front; the maker stops when it is not.
+    private(set) var appActive = true
     /// The hidden player that fetches captions (never in a test run).
     let fetcher: TranscriptFetcher
 
@@ -87,7 +132,7 @@ final class Store: ObservableObject {
         if isTestRun, args.contains("-seed") {
             file.write(Store.seed(), version: Guide.appVersion)
             transcriptShelf.write(Store.seedTranscript())
-            Store.seedReading().forEach(readingShelf.write)
+            Store.seedReading().forEach { readingShelf.write($0) }
             readingShelf.setPosition("seed-walk", 0.4)
             readingShelf.setPosition("seed-bread", 0.75)
             readingShelf.setMarkPlace("seed-article", mark: "seed-mark-sleep", at: 0.35)
@@ -95,6 +140,10 @@ final class Store: ObservableObject {
         // A test run may open on a tab and a card ("-openTab read -openItem
         // seed-article") — how the pictures for How it works are taken.
         if isTestRun, let i = args.firstIndex(of: "-openItem"), i + 1 < args.count { launchOpen = args[i + 1] }
+        if !isTestRun { loadCopyMemory() }
+        // Without iCloud there is no listing to wait for.
+        cloudListed = isTestRun || syncPlace != "iCloud Drive"
+        if !offline { watchNetwork() }
         reload()
         // -scratch only: "-scratchAdd <link>" saves a link at launch, so a real
         // video can be tried in a throwaway list without tapping through Add.
@@ -244,27 +293,379 @@ final class Store: ObservableObject {
         // The page was closed meanwhile: no 15 seconds of fetching for nothing.
         if Task.isCancelled { return .trouble("Closed before the copy was made.") }
         step(fresh ? "Making a new copy of the page…" : ReadingLoad.making)
-        let url = v.url, title = v.title
-        let made: Made? = await Store.within(max(8, deadline.timeIntervalSinceNow)) {
-            guard let html = await YouTubeClient.shared.html(url) else { return Made.noPage }
-            guard let blocks = Readability.extract(html, title: title) else { return Made.noText }
-            return Made.blocks(blocks)
-        }
-        switch made {
-        case nil, .noPage?:
+        switch await makeCopy(v, fresh: fresh, seconds: max(8, deadline.timeIntervalSinceNow),
+                              replacingUnreadable: true, wifiOnly: false) {
+        case .noPage:
             return .trouble("The page did not load — no connection, or it took longer than 15 seconds.")
-        case .noText?:
+        case .noText:
             return .trouble("This page has no clean text to show — it may be behind a paywall, or built only with scripts.")
-        case .blocks(let blocks)?:
-            let copy = ReadingCopy(id: v.id, url: v.url, blocks: blocks)
-            // Never over a copy that is still on its way from iCloud — only
-            // when he asked for a new one.
-            if fresh || shelf.copyState(v.id) != .inCloud { readingQueue.async { shelf.write(copy) } }
+        case .made(let copy, _):
+            setTry(v.id, nil)
             return .ready(copy)
         }
     }
 
-    enum Made: Sendable { case noPage, noText, blocks([ReadBlock]) }
+    enum Made: Sendable { case noPage, noText, copy(ReadingCopy) }
+    enum CopyResult: Sendable { case made(ReadingCopy, wrote: Bool), noPage, noText }
+
+    /// THE way a copy is made — opening a card and the background maker both
+    /// come here. While a copy (not a "Make a new copy") is being made for a
+    /// card, a second such ask waits for the same fetch and write instead of
+    /// starting its own. `fresh` ("Make a new copy") always fetches and
+    /// replaces the copy. Otherwise a copy is written only where there is no
+    /// copy file: `replacingUnreadable` (opening the card) may also replace a
+    /// file that does not read; the background maker never does.
+    /// `wifiOnly`: the background maker's fetches stay off mobile data and Low Data Mode.
+    private func makeCopy(_ v: Video, fresh: Bool, seconds: Double, replacingUnreadable: Bool,
+                          wifiOnly: Bool) async -> CopyResult {
+        if !fresh, let job = copyJobs[v.id] {
+            let joinedWifiOnly = wifiOnlyJobs.contains(v.id)
+            let r = await job.value
+            // The background try was Wi-Fi only; opening the card may use any network.
+            guard case .noPage = r, joinedWifiOnly, !wifiOnly else { return r }
+            if let again = copyJobs[v.id], !wifiOnlyJobs.contains(v.id) { return await again.value }
+        }
+        let url = v.url, title = v.title, id = v.id
+        let job = Task<CopyResult, Never> { [weak self] in
+            // Fetching, cleaning and counting the words all happen off the main thread.
+            let made: Made? = await Store.within(seconds) {
+                guard let html = await YouTubeClient.shared.html(url, wifiOnly: wifiOnly) else { return Made.noPage }
+                guard let blocks = Readability.extract(html, title: title) else { return Made.noText }
+                return Made.copy(ReadingCopy(id: id, url: url, blocks: blocks))
+            }
+            switch made {
+            case nil, .noPage?: return .noPage
+            case .noText?: return .noText
+            case .copy(let copy)?:
+                let wrote = await self?.writeCopy(copy, replacing: fresh, replacingUnreadable: replacingUnreadable) ?? false
+                return .made(copy, wrote: wrote)
+            }
+        }
+        if !fresh {
+            copyJobs[id] = job
+            if wifiOnly { wifiOnlyJobs.insert(id) } else { wifiOnlyJobs.remove(id) }
+        }
+        let result = await job.value
+        if !fresh, copyJobs[id] == job { copyJobs[id] = nil; wifiOnlyJobs.remove(id) }
+        return result
+    }
+
+    /// Writes a copy on the reading queue — on the iPhone inside background
+    /// time, so a copy finished as the app leaves is still written — and
+    /// notes its word count. Answers whether it was written. `replacing`:
+    /// only "Make a new copy" and its Undo write over a copy that is there.
+    @discardableResult
+    private func writeCopy(_ copy: ReadingCopy, replacing: Bool, replacingUnreadable: Bool = false) async -> Bool {
+        let shelf = readingShelf
+        let end = Store.backgroundTime("Reading copy")
+        let (wrote, date): (Bool, Date?) = await withCheckedContinuation { cont in
+            readingQueue.async {
+                let ok = replacing ? shelf.write(copy) : shelf.writeIfMissing(copy, replacingUnreadable: replacingUnreadable)
+                cont.resume(returning: (ok, ok ? shelf.copyDate(copy.id) : nil))
+            }
+        }
+        end()
+        guard wrote else { return false }
+        readWords[copy.id] = copy.words
+        wordDates[copy.id] = date
+        wordsWritten[copy.id] = Date()
+        saveWordIndex()
+        return true
+    }
+
+    /// Asks the iPhone for time to finish in the background; call the answer when done.
+    static func backgroundTime(_ name: String) -> () -> Void {
+        #if os(iOS)
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = UIApplication.shared.beginBackgroundTask(withName: name) {
+            UIApplication.shared.endBackgroundTask(task); task = .invalid
+        }
+        return { if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid } }
+        #else
+        return {}
+        #endif
+    }
+
+    // MARK: 0.12 Copies made at save time
+
+    /// The app came to the front or left it (the iPhone's scene phase; on the
+    /// Mac, the app becoming active or not). Leaving stops the maker; the copy
+    /// being written is finished in background time (see `writeCopy`).
+    func setActive(_ active: Bool) {
+        appActive = active
+        if active { makeMissingCopies(); refreshReadWords() } else {
+            makerWake?.cancel(); makerWake = nil
+            startWake?.cancel(); startWake = nil
+            cloudRecheck?.cancel(); cloudRecheck = nil
+        }
+    }
+
+    /// Watches the connection: the maker runs only on a connection that is
+    /// neither mobile data nor Low Data Mode, and wakes when one comes back.
+    private func watchNetwork() {
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let up = path.status == .satisfied
+            let cheap = up && !path.isExpensive && !path.isConstrained
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let was = self.cheapNetwork
+                self.online = up
+                self.cheapNetwork = cheap
+                if cheap && !was { self.makeMissingCopies() }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "watchlater.network"))
+        network = monitor
+    }
+
+    /// Every card on the Read tab without a clean copy gets one, one at a
+    /// time, off the main thread — through the same path as opening it.
+    func makeMissingCopies() {
+        guard !offline, appActive, cheapNetwork, cloudListed, !makerRunning else { return }
+        // The first 2 minutes after launch: the other device's copies arrive
+        // first — only a card saved on this device is made at once.
+        let start = launchedAt.addingTimeInterval(Store.makerStartDelay)
+        if Date() < start {
+            if startWake == nil {
+                startWake = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(max(1, start.timeIntervalSinceNow) * 1_000_000_000))
+                    guard !Task.isCancelled else { return }
+                    self?.startWake = nil
+                    self?.makeMissingCopies()
+                }
+            }
+            // A card saved here with no copy file and a try that is due may go
+            // now (a few cards at most: saved here within a day).
+            let now = Date(), shelf = readingShelf
+            guard library.reading.live.contains(where: {
+                $0.isOpen && isSavedHere($0) && CopyRetry.isDue(copyTries[$0.id], now: now) && shelf.copyState($0.id) == .none
+            }) else { return }
+        }
+        makerRunning = true
+        makerWake?.cancel(); makerWake = nil
+        Task { [weak self] in await self?.runMaker() }
+    }
+
+    /// Saved on this device (Add, the share sheet here): its copy is made at once.
+    private func isSavedHere(_ v: Video) -> Bool {
+        savedHere[v.id] != nil || savedHere[v.url] != nil
+    }
+
+    private func noteSavedHere(_ key: String) {
+        savedHere[key] = Date()
+        saveSavedHere()
+    }
+
+    private static let savedHereKey = "wl-saved-here"
+
+    private func saveSavedHere() {
+        guard !isTestRun else { return }
+        let dayAgo = Date().addingTimeInterval(-86_400)
+        savedHere = savedHere.filter { $0.value > dayAgo }
+        UserDefaults.standard.set(savedHere.mapValues(\.timeIntervalSinceReferenceDate), forKey: Store.savedHereKey)
+    }
+
+    private func runMaker() async {
+        defer { makerRunning = false; wakeMakerLater() }
+        let shelf = readingShelf
+        var looked: Set<String> = []
+        while appActive && cheapNetwork {
+            let now = Date()
+            // Looked at again each turn: a card saved meanwhile is found too.
+            guard let v = library.reading.live.first(where: {
+                $0.isOpen && !looked.contains($0.id) && CopyRetry.isDue(copyTries[$0.id], now: now)
+                    && CopyRetry.mayMake(savedAt: $0.savedAt, savedHere: isSavedHere($0), now: now)
+                    && (isSavedHere($0) || now >= launchedAt.addingTimeInterval(Store.makerStartDelay))
+            }) else { return }
+            looked.insert(v.id)
+            let id = v.id
+            // A copy file there (readable or not), or on its way from iCloud: never a second copy.
+            let state = await Task.detached(priority: .utility) { shelf.copyState(id) }.value
+            // A copy is there: nothing to try again, ever.
+            if state != .none { if copyTries[id] != nil { setTry(id, nil); saveCopyTries() }; continue }
+            guard appActive else { continue }
+            let result = await makeCopy(v, fresh: false, seconds: 15, replacingUnreadable: false, wifiOnly: true)
+            // Offline, or sent away mid-fetch: not the page's fault, so not counted.
+            let interrupted = !appActive
+            switch result {
+            case .made(_, let wrote):
+                if wrote { setTry(id, nil); break }
+                // Not written: a copy came in meanwhile (fine), or the disk said
+                // no — only that is counted, so it is not tried again at once.
+                let now = await Task.detached(priority: .utility) { shelf.copyState(id) }.value
+                setTry(id, now != .none ? nil : CopyRetry.record(.noPage, online: true, interrupted: false, now: Date()))
+            case .noPage:
+                setTry(id, CopyRetry.record(.noPage, online: cheapNetwork, interrupted: interrupted, now: Date()) ?? copyTries[id])
+            case .noText:
+                setTry(id, CopyRetry.record(.noText, online: cheapNetwork, interrupted: interrupted, now: Date()) ?? copyTries[id])
+            }
+            saveCopyTries()
+            // A breath between pages.
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+    }
+
+    /// While the app is in front, the maker wakes when the next failed card
+    /// may be tried again, or when the 10 minutes for a card saved on the
+    /// other device are over.
+    private func wakeMakerLater() {
+        guard appActive, !offline else { return }
+        let now = Date()
+        // Only cards still without a copy, and only for a moment still to come
+        // — never a wake every minute for nothing.
+        let open = library.reading.live.filter { $0.isOpen && readWords[$0.id] == nil }
+        let ids = Set(open.map(\.id))
+        var due = CopyRetry.nextDue(copyTries.filter { ids.contains($0.key) })
+        for v in open where !isSavedHere(v) {
+            let t = v.savedAt.addingTimeInterval(CopyRetry.otherDeviceWait)
+            if t > now { due = min(due ?? t, t) }
+        }
+        guard let due, due > now else { return }
+        wake(at: due)
+    }
+
+    private func wake(at due: Date) {
+        let wait = max(60, due.timeIntervalSinceNow)
+        makerWake?.cancel()
+        makerWake = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.makeMissingCopies()
+        }
+    }
+
+    /// Why "5 min or less" is empty, in one sentence.
+    /// Cards whose page has no clean text (tried here): they never get a copy.
+    var noCopyPossible: Set<String> { Set(copyTries.filter { $0.value.outcome == .noText }.keys) }
+
+    /// Assigns a try only when it really changes (it is published).
+    private func setTry(_ id: String, _ t: CopyTry?) {
+        if copyTries[id] != t { copyTries[id] = t }
+    }
+
+    func shortEmptyReason(_ cards: [Video]) -> String {
+        let waiting = cards.contains { readWords[$0.id] == nil && copyTries[$0.id]?.outcome != .noText }
+        guard waiting else { return "No reads of 5 minutes or less" }
+        if !online { return "Copies are made when you are online" }
+        if cards.contains(where: { readWords[$0.id] == nil && copiesInCloud.contains($0.id) }) {
+            return "Some copies are still coming from iCloud"
+        }
+        if !cheapNetwork { return "Copies are made on Wi-Fi" }
+        return "No short reads yet — copies are still being made"
+    }
+
+    /// The share extension on this device notes each link it saved
+    /// (`saved-here.txt` in the app group): those cards count as saved here.
+    /// Read and emptied in one coordinated write, as the extension writes it.
+    private func takeSavedHere() {
+        guard let f = Store.savedHereURL, FileManager.default.fileExists(atPath: f.path) else { return }
+        var raw = ""
+        var err: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: f, options: .forDeleting, error: &err) { u in
+            raw = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+            try? FileManager.default.removeItem(at: u)
+        }
+        let links = raw.split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+        guard !links.isEmpty else { return }
+        for l in links { savedHere[l] = Date() }
+        saveSavedHere()
+    }
+
+    static var savedHereURL: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
+            .appendingPathComponent("saved-here.txt")
+    }
+
+    // MARK: 0.12 Word counts
+
+    /// Counts the copies not counted yet (or changed since), off the main
+    /// thread — a copy made by 0.11 carries no count and is counted here once.
+    /// Asked again while a look is running: one more look follows it.
+    func refreshReadWords() {
+        guard !wordScanning else { wordRescan = true; return }
+        wordScanning = true
+        let began = Date()
+        let ids = library.reading.live.map(\.id), known = wordDates, shelf = readingShelf
+        Task.detached(priority: .utility) { [weak self] in
+            var found: [String: WordLook] = [:]
+            for id in ids { found[id] = shelf.wordLook(id, knownDate: known[id]) }
+            await MainActor.run { self?.takeWords(found, began: began) }
+        }
+    }
+
+    private func takeWords(_ found: [String: WordLook], began: Date) {
+        wordScanning = false
+        var changed = false
+        var inCloud = copiesInCloud
+        for (id, look) in found {
+            // Written here while the look ran: what was just written stands.
+            if let w = wordsWritten[id], w >= began { continue }
+            switch look {
+            case .none:
+                inCloud.remove(id)
+                if readWords[id] != nil || wordDates[id] != nil { readWords[id] = nil; wordDates[id] = nil; changed = true }
+            case .inCloud: inCloud.insert(id)
+            case .unchanged: inCloud.remove(id)
+            case .counted(let w, let d):
+                inCloud.remove(id)
+                if readWords[id] != w { readWords[id] = w }
+                wordDates[id] = d; changed = true
+            }
+        }
+        if inCloud != copiesInCloud { copiesInCloud = inCloud }
+        if changed { saveWordIndex() }
+        if wordRescan { wordRescan = false; refreshReadWords() }
+        recheckCloudLater()
+    }
+
+    /// Copies still coming from iCloud: look again in 30 s, while the app is
+    /// in front, until none is left — so "still coming from iCloud" clears.
+    private func recheckCloudLater() {
+        guard appActive, !copiesInCloud.isEmpty, cloudRecheck == nil else { return }
+        cloudRecheck = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.cloudRecheck = nil
+            guard self.appActive, !self.copiesInCloud.isEmpty else { return }
+            self.refreshReadWords()
+        }
+    }
+
+    private static let wordsKey = "wl-read-words"
+    private static let triesKey = "wl-copy-tries"
+
+    /// This device's own memory: word counts with their file dates, and failed tries.
+    private func loadCopyMemory() {
+        let d = UserDefaults.standard
+        if let raw = d.dictionary(forKey: Store.wordsKey) as? [String: [Double]] {
+            for (id, pair) in raw where pair.count == 2 {
+                readWords[id] = Int(pair[0]); wordDates[id] = Date(timeIntervalSinceReferenceDate: pair[1])
+            }
+        }
+        if let raw = d.dictionary(forKey: Store.savedHereKey) as? [String: Double] {
+            savedHere = raw.mapValues { Date(timeIntervalSinceReferenceDate: $0) }.filter { $0.value > Date().addingTimeInterval(-86_400) }
+        }
+        if let data = d.data(forKey: Store.triesKey),
+           let t = try? JSONDecoder().decode([String: CopyTry].self, from: data) { copyTries = t }
+    }
+
+    private func saveWordIndex() {
+        guard !isTestRun else { return }
+        let ids = Set(library.items.map(\.id))
+        var raw: [String: [Double]] = [:]
+        for (id, w) in readWords where ids.contains(id) {
+            if let date = wordDates[id] { raw[id] = [Double(w), date.timeIntervalSinceReferenceDate] }
+        }
+        UserDefaults.standard.set(raw, forKey: Store.wordsKey)
+    }
+
+    private func saveCopyTries() {
+        guard !isTestRun else { return }
+        let ids = Set(library.items.map(\.id))
+        let kept = copyTries.filter { ids.contains($0.key) }
+        if let data = try? JSONEncoder().encode(kept) { UserDefaults.standard.set(data, forKey: Store.triesKey) }
+    }
 
     /// The place to open at, keeping whichever is later (finding 2). Waits
     /// (at most 2 s) only when his place is in iCloud but not on this device.
@@ -279,9 +680,13 @@ final class Store: ObservableObject {
     /// the toast's Undo can put it back.
     func keepSpareCopy(_ c: ReadingCopy) { let shelf = readingShelf; readingQueue.async { shelf.keepSpare(c) } }
     func dropSpareCopy(_ id: String) { let shelf = readingShelf; readingQueue.async { shelf.dropSpare(id) } }
-    func restoreCopy(_ c: ReadingCopy) {
+    /// Undo of "Make a new copy". Answers whether the old copy is back on
+    /// disk; only then does the spare go.
+    func restoreCopy(_ c: ReadingCopy) async -> Bool {
+        guard await writeCopy(c, replacing: true) else { return false }
         let shelf = readingShelf
-        readingQueue.async { shelf.write(c); shelf.dropSpare(c.id) }
+        readingQueue.async { shelf.dropSpare(c.id) }
+        return true
     }
 
     private func adoptPosition(_ id: String, _ p: ReadingPosition) {
@@ -424,8 +829,16 @@ final class Store: ObservableObject {
         let expired = Set(library.items.filter { ($0.deletedAt ?? .distantFuture) < cutoff }.map(\.id))
         let gone = new.items.isEmpty ? [] : expired.subtracting(new.items.map(\.id))
         library = new.withPlaces(markPlaces)
+        // A Read card not seen before (saved here, by the share sheet, or on
+        // the other device): its copy is made in the background (0.12).
+        let readIDs = Set(library.reading.live.filter(\.isOpen).map(\.id))
+        if !readIDs.isSubset(of: seenReadIDs) {
+            seenReadIDs.formUnion(readIDs)
+            makeMissingCopies()
+            refreshReadWords()
+        }
         guard !gone.isEmpty else { return }
-        for id in gone { readAt[id] = nil; readStamp[id] = nil; markPlaces[id] = nil }
+        for id in gone { readAt[id] = nil; readStamp[id] = nil; markPlaces[id] = nil; readWords[id] = nil; wordDates[id] = nil; setTry(id, nil) }
         let shelf = readingShelf
         readingQueue.async { gone.forEach(shelf.remove) }
     }
@@ -433,9 +846,12 @@ final class Store: ObservableObject {
     // MARK: Load & save
 
     func reload() {
+        takeSavedHere()
         take(file.read())
         transcripts = transcriptShelf.all()
         refreshReadingPositions()
+        refreshReadWords()
+        makeMissingCopies()
         drainInbox()
         Task { await resolveBare(); await fetchThumbs(); await recheckSiteOnly() }
         lookForTranscripts()
@@ -528,6 +944,51 @@ final class Store: ObservableObject {
         }
         q.start()
         query = q
+        watchReadingFolder()
+    }
+
+    /// 0.12: a new phone makes no copy before iCloud has listed the reading
+    /// copies — at once when the listing holds a copy file (`<id>.json`, not a
+    /// place or mark-place file), else 30 s after the first listing. Then the
+    /// query stops.
+    private func watchReadingFolder() {
+        let q = NSMetadataQuery()
+        q.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
+        q.predicate = NSPredicate(format: "%K LIKE %@", NSMetadataItemPathKey, "*/Reading/*")
+        let look: (Bool) -> Void = { [weak self] first in
+            Task { @MainActor in
+                guard let self, !self.cloudListed else { return }
+                if Store.listsACopy(q) {
+                    self.listed()
+                } else if first {
+                    try? await Task.sleep(nanoseconds: 30_000_000_000)
+                    if !self.cloudListed { self.listed() }
+                }
+            }
+        }
+        NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidFinishGathering, object: q, queue: .main) { _ in look(true) }
+        NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidUpdate, object: q, queue: .main) { _ in look(false) }
+        q.start()
+        readingQuery = q
+    }
+
+    private func listed() {
+        cloudListed = true
+        readingQuery?.stop()
+        readingQuery = nil
+        makeMissingCopies()
+    }
+
+    /// Does the listing hold a copy file — `<id>.json`, not `.pos.json`, `.marks.json` or `.prev.json`?
+    private static func listsACopy(_ q: NSMetadataQuery) -> Bool {
+        q.disableUpdates(); defer { q.enableUpdates() }
+        for i in 0..<q.resultCount {
+            guard let item = q.result(at: i) as? NSMetadataItem,
+                  let name = item.value(forAttribute: NSMetadataItemFSNameKey) as? String else { continue }
+            if name.hasSuffix(".json"), !name.hasSuffix(".pos.json"), !name.hasSuffix(".marks.json"),
+               !name.hasSuffix(".prev.json") { return true }
+        }
+        return false
     }
 
     private func cloudFileChanged() {
@@ -586,6 +1047,7 @@ final class Store: ObservableObject {
         let id = YouTube.videoId(in: link)
         if let existing = library.items.first(where: { id != nil ? $0.videoId == id : $0.url == link }) {
             if existing.deletedAt != nil {
+                noteSavedHere(existing.id)
                 stamp(existing.id) { $0.deletedAt = nil; $0.savedAt = Date() }
                 result.added += 1
             } else {
@@ -611,6 +1073,7 @@ final class Store: ObservableObject {
         } else {
             v.title = link
         }
+        noteSavedHere(v.id)
         commit { $0.items.insert(v, at: 0) }
         result.added += 1
         let saved = v
@@ -961,7 +1424,8 @@ extension Store {
             li("Let the dough rise in the fridge."),
             li("Bake it hot, straight from the cold."),
             p("The crust will be darker, the crumb more open, and the kitchen will smell like a bakery for the rest of the morning."),
-        ])
+        ], wordCount: 1_300)   // stands for the whole long guide: "6 min", not under 5
+
         return [sleep, walk, bread]
     }
 }

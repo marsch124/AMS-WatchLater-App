@@ -259,9 +259,8 @@ extension ItemView {
     private func readerMeta(_ v: Video) -> String {
         var parts: [String] = []
         if !v.channel.isEmpty { parts.append(v.channel) }
-        // The card's own reading time first, so the row and the page never disagree.
-        if let s = v.seconds { parts.append("\(max(1, s / 60)) min read") }
-        else if let c = reading.copy { parts.append("\(c.minutes) min read") }
+        // 0.12: the one reading time, the same as the row's.
+        if let m = ReadTime.articleMinutes(v, words: store.readWords) { parts.append("\(m) min") }
         parts.append(Clock.age(of: v, now: Date()))
         return parts.joined(separator: " · ")
     }
@@ -299,6 +298,26 @@ extension ItemView {
                 ForEach(ReadRowItem.rows(copy)) { row in
                     ReadBlockView(block: row.block)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        #if os(macOS)
+                        // The Mac: no text selection on the text, so a right-click
+                        // opens this menu and not the system's own (Copy is here).
+                        .contextMenu {
+                            if row.block.kind != .heading {
+                                Button("Keep as a thought") { quoteAsThought(copy, block: row.index) }
+                                    .accessibilityIdentifier("wl-reader-quote")
+                            }
+                            Button("Copy paragraph") { Clipboard.set(row.block.text) }
+                                .accessibilityIdentifier("wl-reader-copy")
+                        }
+                        #else
+                        // 0.12: hold a paragraph to keep it as a thought.
+                        .contextMenu {
+                            if row.block.kind != .heading {
+                                Button("Keep as a thought") { quoteAsThought(copy, block: row.index) }
+                                    .accessibilityIdentifier("wl-reader-quote")
+                            }
+                        }
+                        #endif
                         .background(GeometryReader { g in
                             Color.clear.preference(key: BlockFramesKey.self, value: [row.index: g.frame(in: .named("reader"))])
                         })
@@ -317,7 +336,9 @@ extension ItemView {
                         }
                 }
             }
+            #if os(iOS)
             .textSelection(.enabled)
+            #endif
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("wl-reader-text")
         }
@@ -328,24 +349,19 @@ extension ItemView {
         VStack(alignment: .leading, spacing: 8) {
             if reading.copy != nil { ReadProgress(tracker: tracker) }
             if keeping {
-                HStack(spacing: 8) {
-                    TextField("A quote, or what you think", text: $markText)
-                        .textFieldStyle(.plain).font(.body).foregroundStyle(Paper.ink)
-                        .submitLabel(.done)
-                        .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(Paper.bg)
-                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.line)))
-                        .focused($focus, equals: .text)
-                        .onSubmit { keepHere(v) }
-                        .accessibilityIdentifier("wl-reader-keep-text")
-                    GoButton(title: "Keep", identifier: "wl-reader-keep-save") { keepHere(v) }
+                HStack(alignment: .bottom, spacing: 8) {
+                    thoughtBox(fill: Paper.bg, lines: quoteAt != nil ? 8 : 3, identifier: "wl-reader-keep-text") {
+                        keeping = false; markText = ""; markMissing = nil; quoteAt = nil; focus = nil
+                    }
+                    GoButton(title: "Keep", keys: focus == .text ? ItemView.keepKeys : nil, shortcut: focus == .text ? ItemView.keepShortcut : nil,
+                             identifier: "wl-reader-keep-save") { keepHere(v) }
                 }
                 HStack {
                     if reading.copy != nil {
                         Text("Kept at \(Int((keepAt * 100).rounded())) % of the text").font(.footnote).foregroundStyle(Paper.inkSoft)
                     }
                     Spacer()
-                    Button("Cancel") { keeping = false; markText = ""; markMissing = nil; focus = nil }
+                    Button("Cancel") { keeping = false; markText = ""; markMissing = nil; quoteAt = nil; focus = nil }
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Paper.accent).buttonStyle(.plain)
                         .keyboardShortcut(.cancelAction)
                         .accessibilityIdentifier("wl-reader-keep-cancel")
@@ -354,9 +370,19 @@ extension ItemView {
                     Text(markMissing).font(.footnote).foregroundStyle(Paper.amber)
                 }
             } else {
+                if reading.copy != nil {
+                    // The hold is not visible: the screen says it (0.12).
+                    #if os(macOS)
+                    Text("Or right-click a paragraph to quote it").font(.footnote).foregroundStyle(Paper.inkSoft)
+                        .accessibilityIdentifier("wl-reader-quote-hint")
+                    #else
+                    Text("Or hold a paragraph to quote it").font(.footnote).foregroundStyle(Paper.inkSoft)
+                        .accessibilityIdentifier("wl-reader-quote-hint")
+                    #endif
+                }
                 HStack(spacing: 10) {
                     QuietButton(identifier: "wl-reader-keep") {
-                        keepAt = tracker.at; keeping = true; focus = .text
+                        keepAt = tracker.at; quoteAt = nil; keeping = true; focus = .text
                     } label: {
                         HStack(spacing: 6) { PencilMark(size: 16).foregroundStyle(Paper.accent); Text("Keep a thought") }
                     }
@@ -379,6 +405,56 @@ extension ItemView {
         .overlay(alignment: .top) { Rectangle().fill(Paper.line).frame(height: 1) }
     }
 
+    // MARK: The thought box (0.12)
+
+    /// ⌘↩ keeps a thought on the Mac, shown inside the Keep button; Return
+    /// is a new line (his rule: Enter never saves in a note box).
+    #if os(macOS)
+    static let keepKeys: String? = "⌘↩"
+    static let keepShortcut: KeyboardShortcut? = KeyboardShortcut(.return, modifiers: .command)
+    #else
+    static let keepKeys: String? = nil
+    static let keepShortcut: KeyboardShortcut? = nil
+    #endif
+
+    /// An article's thought box: it grows with its words (`lines` at most).
+    /// iPhone: a vertical field whose Return key says return and starts a new
+    /// line. Mac: a text editor, so Return is a new line there too.
+    @ViewBuilder
+    func thoughtBox(fill: Color, lines: Int, identifier: String, cancel: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        // A Mac text editor does not say how tall its words are: a fixed
+        // height — 3 lines for a thought, 8 with a quote in it.
+        TextEditor(text: $markText)
+            .font(.body).foregroundStyle(Paper.ink)
+            .scrollContentBackground(.hidden)
+            .frame(height: CGFloat(quoteAt != nil ? 8 : 3) * 18 + 10)
+            .onExitCommand(perform: cancel)
+            .overlay(alignment: .topLeading) {
+                if markText.isEmpty {
+                    Text("A quote, or what you think").font(.body).foregroundStyle(Paper.inkSoft)
+                        .padding(.leading, 5).allowsHitTesting(false)
+                }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 10).fill(fill)
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.line)))
+            .focused($focus, equals: .text)
+            .accessibilityIdentifier(identifier)
+        #else
+        TextField("A quote, or what you think", text: $markText, axis: .vertical)
+            // One axis always, so the box keeps its focus as it grows.
+            .lineLimit(1...lines)
+            .textFieldStyle(.plain).font(.body).foregroundStyle(Paper.ink)
+            .submitLabel(.return)
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 10).fill(fill)
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.line)))
+            .focused($focus, equals: .text)
+            .accessibilityIdentifier(identifier)
+        #endif
+    }
+
     private func keepHere(_ v: Video) {
         let t = markText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { markMissing = "Write the quote or the thought first."; return }
@@ -386,7 +462,25 @@ extension ItemView {
         let place: Double? = reading.copy != nil ? keepAt : nil
         store.addMark(to: v.id, seconds: nil, text: t, at: place)
         store.say(place.map { "Kept at \(Int(($0 * 100).rounded())) %" } ?? "Kept")
-        markText = ""; markMissing = nil; keeping = false; focus = nil
+        markText = ""; markMissing = nil; keeping = false; quoteAt = nil; focus = nil
+    }
+
+    /// 0.12 "Keep as a thought": the paragraph, in curly quotes, in the thought
+    /// box — kept where the paragraph starts once he taps Keep. Cancel keeps
+    /// nothing, as with "Keep a thought". The quote is the mark's own text, so
+    /// 0.10 and 0.11 devices show it too.
+    func quoteAsThought(_ copy: ReadingCopy, block i: Int) {
+        guard copy.blocks.indices.contains(i) else { return }
+        let at = copy.measure.starts[i]
+        let quote = Quote.thought(from: copy.blocks[i].text)
+        // A thought already being written is never thrown away: the quote goes under it.
+        let draft = markText.trimmingCharacters(in: .whitespacesAndNewlines)
+        markText = draft.isEmpty ? quote : draft + "\n" + quote
+        markMissing = nil
+        quoteAt = at
+        keepAt = at
+        keeping = true
+        focus = .text
     }
 
     // MARK: Loading and the place he left off
@@ -419,8 +513,11 @@ extension ItemView {
         } else {
             reading = made
             store.say("New copy made", undo: { [store] in
-                store.restoreCopy(old)
-                reading = .ready(old)
+                Task { @MainActor in
+                    // The old copy shows again only once it is back on disk — never silently not.
+                    if await store.restoreCopy(old) { reading = .ready(old) }
+                    else { store.say("Undo did not work — the new copy stays") }
+                }
             })
         }
     }
