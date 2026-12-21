@@ -21,7 +21,7 @@ struct ReadTab: View {
             TabScreen {
                 ScreenTitle(title: "Read", identifier: "wl-screen-read") {
                     // The rows' own minutes, summed only when every row has one.
-                    let mins = ReadTime.totalMinutes(rows, words: store.readWords)
+                    let mins = ReadTime.totalMinutes(rows, words: store.readWords, noCopyPossible: store.noCopyPossible)
                     Text(mins.map { "\(rows.count) · \($0) min" } ?? "\(rows.count)")
                         .font(Type.small).foregroundStyle(Paper.accentInk)
                         .accessibilityIdentifier("wl-read-tally")

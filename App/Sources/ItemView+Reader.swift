@@ -259,8 +259,8 @@ extension ItemView {
     private func readerMeta(_ v: Video) -> String {
         var parts: [String] = []
         if !v.channel.isEmpty { parts.append(v.channel) }
-        // 0.12: the clean copy's own reading time — the same as the row's.
-        if let c = reading.copy { parts.append("\(c.minutes) min") }
+        // 0.12: the one reading time, the same as the row's.
+        if let m = ReadTime.articleMinutes(v, words: store.readWords) { parts.append("\(m) min") }
         parts.append(Clock.age(of: v, now: Date()))
         return parts.joined(separator: " · ")
     }
@@ -350,19 +350,9 @@ extension ItemView {
             if reading.copy != nil { ReadProgress(tracker: tracker) }
             if keeping {
                 HStack(alignment: .bottom, spacing: 8) {
-                    // A quote is long: then the box grows, so it can be trimmed
-                    // (one axis always, so the box keeps its focus).
-                    TextField("A quote, or what you think", text: $markText, axis: .vertical)
-                        .lineLimit(quoteAt != nil ? 1...8 : 1...3)
-                        .textFieldStyle(.plain).font(.body).foregroundStyle(Paper.ink)
-                        .submitLabel(.done)
-                        .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(Paper.bg)
-                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.line)))
-                        .focused($focus, equals: .text)
-                        .onSubmit { keepHere(v) }
-                        .accessibilityIdentifier("wl-reader-keep-text")
-                    GoButton(title: "Keep", identifier: "wl-reader-keep-save") { keepHere(v) }
+                    thoughtBox(fill: Paper.bg, lines: quoteAt != nil ? 8 : 3, identifier: "wl-reader-keep-text")
+                    GoButton(title: "Keep", keys: ItemView.keepKeys, shortcut: ItemView.keepShortcut,
+                             identifier: "wl-reader-keep-save") { keepHere(v) }
                 }
                 HStack {
                     if reading.copy != nil {
@@ -380,8 +370,13 @@ extension ItemView {
             } else {
                 if reading.copy != nil {
                     // The hold is not visible: the screen says it (0.12).
+                    #if os(macOS)
+                    Text("Or right-click a paragraph to quote it").font(.footnote).foregroundStyle(Paper.inkSoft)
+                        .accessibilityIdentifier("wl-reader-quote-hint")
+                    #else
                     Text("Or hold a paragraph to quote it").font(.footnote).foregroundStyle(Paper.inkSoft)
                         .accessibilityIdentifier("wl-reader-quote-hint")
+                    #endif
                 }
                 HStack(spacing: 10) {
                     QuietButton(identifier: "wl-reader-keep") {
@@ -406,6 +401,54 @@ extension ItemView {
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
         .background(Paper.card.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Rectangle().fill(Paper.line).frame(height: 1) }
+    }
+
+    // MARK: The thought box (0.12)
+
+    /// ⌘↩ keeps a thought on the Mac, shown inside the Keep button; Return
+    /// is a new line (his rule: Enter never saves in a note box).
+    #if os(macOS)
+    static let keepKeys: String? = "⌘↩"
+    static let keepShortcut: KeyboardShortcut? = KeyboardShortcut(.return, modifiers: .command)
+    #else
+    static let keepKeys: String? = nil
+    static let keepShortcut: KeyboardShortcut? = nil
+    #endif
+
+    /// An article's thought box: it grows with its words (`lines` at most).
+    /// iPhone: a vertical field whose Return key says return and starts a new
+    /// line. Mac: a text editor, so Return is a new line there too.
+    @ViewBuilder
+    func thoughtBox(fill: Color, lines: Int, identifier: String) -> some View {
+        #if os(macOS)
+        TextEditor(text: $markText)
+            .font(.body).foregroundStyle(Paper.ink)
+            .scrollContentBackground(.hidden)
+            .frame(minHeight: 22, maxHeight: CGFloat(lines) * 22)
+            .fixedSize(horizontal: false, vertical: true)
+            .overlay(alignment: .topLeading) {
+                if markText.isEmpty {
+                    Text("A quote, or what you think").font(.body).foregroundStyle(Paper.inkSoft)
+                        .padding(.leading, 5).allowsHitTesting(false)
+                }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 10).fill(fill)
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.line)))
+            .focused($focus, equals: .text)
+            .accessibilityIdentifier(identifier)
+        #else
+        TextField("A quote, or what you think", text: $markText, axis: .vertical)
+            // One axis always, so the box keeps its focus as it grows.
+            .lineLimit(1...lines)
+            .textFieldStyle(.plain).font(.body).foregroundStyle(Paper.ink)
+            .submitLabel(.return)
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 10).fill(fill)
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.line)))
+            .focused($focus, equals: .text)
+            .accessibilityIdentifier(identifier)
+        #endif
     }
 
     private func keepHere(_ v: Video) {

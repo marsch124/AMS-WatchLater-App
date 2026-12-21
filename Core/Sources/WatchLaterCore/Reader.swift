@@ -210,16 +210,21 @@ public struct ReadingShelf: Sendable {
         }
     }
 
-    /// What to do with iCloud's conflict versions: merge the current file with
-    /// every version that reads, and settle only those. A current file that does
-    /// not read is never written over, and then nothing is settled.
+    /// What to do with iCloud's conflict versions: merge every one that reads
+    /// — the current file and the versions — and settle the versions. A version
+    /// that is there but does not read is removed; one that could not be had
+    /// (nil, not downloaded) is left for later. 0.12: a current file that does
+    /// not read is replaced by the best of the versions that do; when nothing
+    /// reads at all, nothing is written or settled.
     public static func settlePlan<T: Codable>(current: Data?, versions: [Data?], merge: ([T]) -> T?) -> (write: T?, settle: [Int]) {
-        guard let c = current, let cur = try? JSONDecoder.watchLater.decode(T.self, from: c) else { return (nil, []) }
-        var all = [cur], settle: [Int] = []
+        var all: [T] = current.flatMap { try? JSONDecoder.watchLater.decode(T.self, from: $0) }.map { [$0] } ?? []
+        var settle: [Int] = []
         for (i, d) in versions.enumerated() {
-            if let d, let t = try? JSONDecoder.watchLater.decode(T.self, from: d) { all.append(t); settle.append(i) }
+            guard let d else { continue }
+            if let t = try? JSONDecoder.watchLater.decode(T.self, from: d) { all.append(t) }
+            settle.append(i)
         }
-        guard !settle.isEmpty else { return (nil, []) }
+        guard !settle.isEmpty, !all.isEmpty else { return (nil, []) }
         return (merge(all), settle)
     }
 

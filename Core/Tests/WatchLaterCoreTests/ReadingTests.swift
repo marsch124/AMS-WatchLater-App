@@ -126,11 +126,15 @@ final class ReadingTests: XCTestCase {
         let plan: (write: ReadingPosition?, settle: [Int]) =
             ReadingShelf.settlePlan(current: cur, versions: [Data("garbage".utf8), good, nil], merge: ReadingPosition.merged)
         XCTAssertEqual(plan.write, b)
-        XCTAssertEqual(plan.settle, [1], "the unreadable version is left unsettled")
+        XCTAssertEqual(plan.settle, [0, 1], "0.12: a version that does not read is removed; one not here yet waits")
         let broken: (write: ReadingPosition?, settle: [Int]) =
             ReadingShelf.settlePlan(current: Data("{".utf8), versions: [good], merge: ReadingPosition.merged)
-        XCTAssertNil(broken.write, "no write over a current file that does not read")
-        XCTAssertEqual(broken.settle, [])
+        XCTAssertEqual(broken.write, b, "0.12: a current file that does not read gives way to a version that does")
+        XCTAssertEqual(broken.settle, [0])
+        let nothing: (write: ReadingPosition?, settle: [Int]) =
+            ReadingShelf.settlePlan(current: Data("{".utf8), versions: [Data("x".utf8)], merge: ReadingPosition.merged)
+        XCTAssertNil(nothing.write, "nothing reads: nothing written or removed")
+        XCTAssertEqual(nothing.settle, [])
         XCTAssertEqual(ReadingShelf.mergedMarks([["m1": 0.1, "m2": 0.5], ["m2": 0.9, "m3": 0.7]]),
                        ["m1": 0.1, "m2": 0.5, "m3": 0.7])
     }

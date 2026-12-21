@@ -61,8 +61,12 @@ final class ShareViewController: UIViewController {
             // 0.12: this device saved it, so this device makes its clean copy at once.
             if let note = fm.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroup)?
                 .appendingPathComponent("saved-here.txt") {
-                let old = (try? String(contentsOf: note, encoding: .utf8)) ?? ""
-                try? (old + link + "\n").write(to: note, atomically: true, encoding: .utf8)
+                // Coordinated, as the app reads and empties it.
+                var err: NSError?
+                NSFileCoordinator().coordinate(writingItemAt: note, options: .forMerging, error: &err) { u in
+                    let old = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+                    try? (old + link + "\n").write(to: u, atomically: true, encoding: .utf8)
+                }
             }
             return true
         }

@@ -30,12 +30,17 @@ public enum ReadTime {
         return minutes(words: w)
     }
 
-    /// Read's heading: the sum of the minutes, only when every article has a
-    /// copy — never a sum that leaves some out. Nil: show only the count.
-    public static func totalMinutes(_ items: [Video], words: [String: Int]) -> Int? {
-        var sum = 0
-        for v in items { guard let m = articleMinutes(v, words: words) else { return nil }; sum += m }
-        return items.isEmpty ? nil : sum
+    /// Read's heading and Settings: the sum of the minutes of the articles
+    /// that have a copy, shown only when every article has one — except those
+    /// whose page has no clean text (`noCopyPossible`), which never will. Nil:
+    /// show only the count.
+    public static func totalMinutes(_ items: [Video], words: [String: Int], noCopyPossible: Set<String> = []) -> Int? {
+        var sum = 0, counted = 0
+        for v in items {
+            if let m = articleMinutes(v, words: words) { sum += m; counted += 1 }
+            else if !noCopyPossible.contains(v.id) { return nil }
+        }
+        return counted == 0 ? nil : sum
     }
 
     /// A short read: the copy exists and takes 5 minutes or less.

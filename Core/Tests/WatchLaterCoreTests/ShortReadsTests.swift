@@ -66,6 +66,9 @@ final class ShortReadsTests: XCTestCase {
         XCTAssertNil(ReadTime.articleMinutes(v, words: words), "a video keeps its play length")
         XCTAssertNil(ReadTime.totalMinutes([a, b], words: words), "one without a copy: count only")
         XCTAssertEqual(ReadTime.totalMinutes([a], words: words), 3)
+        XCTAssertEqual(ReadTime.totalMinutes([a, b], words: words, noCopyPossible: ["b"]), 3,
+                       "a page with no clean text does not hide the others' minutes")
+        XCTAssertNil(ReadTime.totalMinutes([b], words: words, noCopyPossible: ["b"]))
     }
 
     func testTwoCopiesOfOneCardKeepTheFullerThenTheNewer() {

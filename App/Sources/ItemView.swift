@@ -283,25 +283,28 @@ struct ItemView: View {
                         .focused($focus, equals: .time)
                         .accessibilityIdentifier("wl-mark-time")
                 }
-                // One line, so Return means "mark it" — on the phone the keyboard
-                // covers the Mark button (CI's iPhone found that), and Return is
-                // where the thumb already is.
-                TextField(v.kind.isTimed ? "What is worth keeping here?" : "A quote, or what you think",
-                          text: $markText, axis: .vertical)
-                    // A quoted paragraph (0.12) gets room to be trimmed; one axis
-                    // always, so the box keeps its focus when it grows.
-                    .lineLimit(quoteAt != nil ? 1...10 : 1...3)
-                    .textFieldStyle(.plain).font(Type.body).foregroundStyle(Paper.ink)
-                    .submitLabel(.done)
-                    .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Paper.card)
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.line)))
-                    .focused($focus, equals: .text)
-                    .onSubmit { Task { await addMark(v) } }
-                    .accessibilityIdentifier("wl-mark-text")
+                if v.kind.isTimed {
+                    // One line, so Return means "mark it" — on the phone the keyboard
+                    // covers the Mark button (CI's iPhone found that), and Return is
+                    // where the thumb already is.
+                    TextField("What is worth keeping here?", text: $markText)
+                        .textFieldStyle(.plain).font(Type.body).foregroundStyle(Paper.ink)
+                        .submitLabel(.done)
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Paper.card)
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Paper.line)))
+                        .focused($focus, equals: .text)
+                        .onSubmit { Task { await addMark(v) } }
+                        .accessibilityIdentifier("wl-mark-text")
+                } else {
+                    // An article's thought (0.12): it grows, Return is a new line,
+                    // Keep (⌘↩ on the Mac) keeps it; a quote gets room to be trimmed.
+                    thoughtBox(fill: Paper.card, lines: quoteAt != nil ? 10 : 3, identifier: "wl-mark-text")
+                }
             }
             HStack(spacing: 10) {
-                GoButton(title: v.kind.isTimed ? "Mark" : "Keep", identifier: "wl-mark-add") {
+                GoButton(title: v.kind.isTimed ? "Mark" : "Keep", keys: v.kind.isTimed ? nil : ItemView.keepKeys,
+                         shortcut: v.kind.isTimed ? nil : ItemView.keepShortcut, identifier: "wl-mark-add") {
                     Task { await addMark(v) }
                 }
                 if v.kind.isTimed {

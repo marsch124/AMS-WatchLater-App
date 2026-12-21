@@ -513,7 +513,7 @@ struct SettingsTab: View {
                             value: "\(toWatch.count) · \(Clock.total(toWatch))", identifier: "wl-set-waiting")
                 SettingsRow(art: GlyphArt.read, title: "To read",
                             // 0.12: the copies' own minutes, only when every article has a copy.
-                            value: ReadTime.totalMinutes(toRead, words: store.readWords).map { "\(toRead.count) · \($0) min" }
+                            value: ReadTime.totalMinutes(toRead, words: store.readWords, noCopyPossible: store.noCopyPossible).map { "\(toRead.count) · \($0) min" }
                                 ?? "\(toRead.count)", identifier: "wl-set-reading")
                 SettingsRow(art: GlyphArt.library, title: "In the Library",
                             value: "\(store.library.live.filter { $0.watchedAt != nil }.count)", identifier: "wl-set-library")

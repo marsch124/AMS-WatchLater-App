@@ -86,7 +86,7 @@ The Mac app's file is named "AMS WatchLater.app" (PRODUCT_NAME, with a space). M
 The clean copy of an article is made in the background soon after it is saved (one at a
 time; a failed page is tried again after an hour, a page without clean text after a day).
 Each Read row shows its reading time ("6 min", words ÷ 220, rounded up) once the copy is
-there, with All / Under 5 min filters. Hold a paragraph (right-click on the Mac) and choose
+there, with All / 5 min or less filters. Hold a paragraph (right-click on the Mac) and choose
 "Keep as a thought" to keep it as a quoted thought at its place.
 Every detail: `docs/spec.md`, chapter "Version 0.12".
 
