@@ -39,6 +39,8 @@ struct WatchLaterApp: App {
             .onChange(of: phase) { _, now in
                 // Coming back to the app is the moment to hear what the
                 // other device did, and to take in what the share sheet left.
+                // 0.12: the copies made in the background stop when the app leaves.
+                store.setActive(now == .active)
                 if now == .active { store.reload() }
             }
     }

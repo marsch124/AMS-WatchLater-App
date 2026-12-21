@@ -259,9 +259,8 @@ extension ItemView {
     private func readerMeta(_ v: Video) -> String {
         var parts: [String] = []
         if !v.channel.isEmpty { parts.append(v.channel) }
-        // The card's own reading time first, so the row and the page never disagree.
-        if let s = v.seconds { parts.append("\(max(1, s / 60)) min read") }
-        else if let c = reading.copy { parts.append("\(c.minutes) min read") }
+        // 0.12: the clean copy's own reading time — the same as the row's.
+        if let c = reading.copy { parts.append("\(c.minutes) min") }
         parts.append(Clock.age(of: v, now: Date()))
         return parts.joined(separator: " · ")
     }
@@ -299,6 +298,13 @@ extension ItemView {
                 ForEach(ReadRowItem.rows(copy)) { row in
                     ReadBlockView(block: row.block)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        // 0.12: hold (iPhone) or right-click (Mac) a paragraph to keep it as a thought.
+                        .contextMenu {
+                            if row.block.kind != .heading {
+                                Button("Keep as a thought") { quoteAsThought(copy, block: row.index) }
+                                    .accessibilityIdentifier("wl-reader-quote")
+                            }
+                        }
                         .background(GeometryReader { g in
                             Color.clear.preference(key: BlockFramesKey.self, value: [row.index: g.frame(in: .named("reader"))])
                         })
@@ -328,8 +334,10 @@ extension ItemView {
         VStack(alignment: .leading, spacing: 8) {
             if reading.copy != nil { ReadProgress(tracker: tracker) }
             if keeping {
-                HStack(spacing: 8) {
-                    TextField("A quote, or what you think", text: $markText)
+                HStack(alignment: .bottom, spacing: 8) {
+                    // A quote is long: then the box grows, so it can be trimmed.
+                    TextField("A quote, or what you think", text: $markText, axis: quoteAt != nil ? .vertical : .horizontal)
+                        .lineLimit(quoteAt != nil ? 1...8 : 1...1)
                         .textFieldStyle(.plain).font(.body).foregroundStyle(Paper.ink)
                         .submitLabel(.done)
                         .padding(10)
@@ -345,7 +353,7 @@ extension ItemView {
                         Text("Kept at \(Int((keepAt * 100).rounded())) % of the text").font(.footnote).foregroundStyle(Paper.inkSoft)
                     }
                     Spacer()
-                    Button("Cancel") { keeping = false; markText = ""; markMissing = nil; focus = nil }
+                    Button("Cancel") { keeping = false; markText = ""; markMissing = nil; quoteAt = nil; focus = nil }
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Paper.accent).buttonStyle(.plain)
                         .keyboardShortcut(.cancelAction)
                         .accessibilityIdentifier("wl-reader-keep-cancel")
@@ -356,7 +364,7 @@ extension ItemView {
             } else {
                 HStack(spacing: 10) {
                     QuietButton(identifier: "wl-reader-keep") {
-                        keepAt = tracker.at; keeping = true; focus = .text
+                        keepAt = tracker.at; quoteAt = nil; keeping = true; focus = .text
                     } label: {
                         HStack(spacing: 6) { PencilMark(size: 16).foregroundStyle(Paper.accent); Text("Keep a thought") }
                     }
@@ -386,7 +394,22 @@ extension ItemView {
         let place: Double? = reading.copy != nil ? keepAt : nil
         store.addMark(to: v.id, seconds: nil, text: t, at: place)
         store.say(place.map { "Kept at \(Int(($0 * 100).rounded())) %" } ?? "Kept")
-        markText = ""; markMissing = nil; keeping = false; focus = nil
+        markText = ""; markMissing = nil; keeping = false; quoteAt = nil; focus = nil
+    }
+
+    /// 0.12 "Keep as a thought": the paragraph, in curly quotes, in the thought
+    /// box — kept where the paragraph starts once he taps Keep. Cancel keeps
+    /// nothing, as with "Keep a thought". The quote is the mark's own text, so
+    /// 0.10 and 0.11 devices show it too.
+    func quoteAsThought(_ copy: ReadingCopy, block i: Int) {
+        guard copy.blocks.indices.contains(i) else { return }
+        let at = copy.measure.starts[i]
+        markText = Quote.thought(from: copy.blocks[i].text)
+        markMissing = nil
+        quoteAt = at
+        keepAt = at
+        keeping = true
+        focus = .text
     }
 
     // MARK: Loading and the place he left off

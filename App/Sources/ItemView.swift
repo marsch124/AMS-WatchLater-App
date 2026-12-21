@@ -42,6 +42,8 @@ struct ItemView: View {
     @State var jumpTo: Double?
     @State var keeping = false
     @State var keepAt: Double = 0
+    /// 0.12: a paragraph being kept as a thought — where it starts (0 … 1).
+    @State var quoteAt: Double?
     @Environment(\.scenePhase) var scenePhase
 
     enum Field { case time, text, body, tags }
@@ -285,7 +287,9 @@ struct ItemView: View {
                 // covers the Mark button (CI's iPhone found that), and Return is
                 // where the thumb already is.
                 TextField(v.kind.isTimed ? "What is worth keeping here?" : "A quote, or what you think",
-                          text: $markText)
+                          text: $markText, axis: quoteAt != nil ? .vertical : .horizontal)
+                    // A quoted paragraph (0.12) gets room to be trimmed.
+                    .lineLimit(quoteAt != nil ? 1...10 : 1...1)
                     .textFieldStyle(.plain).font(Type.body).foregroundStyle(Paper.ink)
                     .submitLabel(.done)
                     .padding(10)
@@ -304,6 +308,14 @@ struct ItemView: View {
                                                 : "Type the time, like 12:34 or 12")
                         // On the phone the keyboard covers this button; its ✓ key marks too.
                         .font(Type.small).foregroundStyle(Paper.inkSoft)
+                } else if let q = quoteAt {
+                    Text("Kept at \(Int((q * 100).rounded())) % — where the paragraph starts")
+                        .font(Type.small).foregroundStyle(Paper.inkSoft)
+                    Spacer(minLength: 0)
+                    Button("Cancel") { markText = ""; markMissing = nil; quoteAt = nil; focus = nil }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Paper.accent).buttonStyle(.plain)
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("wl-mark-cancel")
                 } else if case .ready = reading {
                     KeepsPlace(tracker: tracker)
                 }
@@ -339,7 +351,8 @@ struct ItemView: View {
         }
         // A place only with the clean text on screen — never a dead "at 0 %" (finding 5).
         store.addMark(to: v.id, seconds: seconds, text: text,
-                      at: v.kind.isReading && reading.copy != nil ? tracker.at : nil)
+                      at: v.kind.isReading && reading.copy != nil ? (quoteAt ?? tracker.at) : nil)
+        quoteAt = nil
         markText = ""
         markTime = ""
         markMissing = nil
