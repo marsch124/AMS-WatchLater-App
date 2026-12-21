@@ -1,6 +1,9 @@
 import Foundation
 import SwiftUI
 import WatchLaterCore
+#if os(iOS)
+import UIKit
+#endif
 
 /// Everything the app knows, and the only thing allowed to touch the file.
 @MainActor
@@ -18,6 +21,32 @@ final class Store: ObservableObject {
     /// Why the last try for a card did not work — said under its button.
     @Published var digestTrouble: [String: String] = [:]
     let transcriptShelf: TranscriptShelf
+    /// 0.11 Read later: offline copies of articles and how far he has read
+    /// each — one small file per card, beside the list, never inside it.
+    let readingShelf: ReadingShelf
+    /// How far each article has been read (0 … 1), by card id.
+    @Published private(set) var readAt: [String: Double] = [:]
+    /// When he was last at that place — of two devices, the later place wins.
+    private(set) var readStamp: [String: Date] = [:]
+    /// Where each mark made while reading was made, by card id and mark id —
+    /// kept beside the list too, so an older app cannot lose them (finding 4).
+    private var markPlaces: [String: [String: Double]] = [:]
+    /// Site-only cards looked at again this launch (finding 13).
+    private var rechecked: Set<String> = []
+    /// Reading files are written here, one after another, never on the main
+    /// thread — a file only in iCloud must not freeze the app.
+    private let readingQueue = ReadingShelf.queue
+    /// Places and mark places that could not be written yet (their file was
+    /// only in iCloud): written, merged, at the next look at the shelf.
+    private var pendingPlaces: [String: ReadingPosition] = [:]
+    private var pendingMarks: [String: [String: Double]] = [:]
+    /// Ids whose pending place / mark places are already queued, so a second
+    /// look at the shelf does not queue them again (round 4, finding B).
+    private var placesInFlight: Set<String> = []
+    private var marksInFlight: Set<String> = []
+    /// Each place or mark-place file's date at the last look, so unchanged files are skipped.
+    private var shelfDates: [String: Date] = [:]
+    private var scanning = false
     /// The hidden player that fetches captions (never in a test run).
     let fetcher: TranscriptFetcher
 
@@ -51,13 +80,21 @@ final class Store: ObservableObject {
         file = LibraryFile(url: home.appendingPathComponent("watchlater.json"))
         transcriptShelf = TranscriptShelf(folder: home.appendingPathComponent("Transcripts", isDirectory: true))
         fetcher = TranscriptFetcher(shelf: transcriptShelf)
+        readingShelf = ReadingShelf(folder: home.appendingPathComponent("Reading", isDirectory: true))
         syncPlace = home.path.contains("Mobile Documents") ? "iCloud Drive" : "This device"
         // A UI test exports into a throwaway vault inside the test's own folder.
         if isTestRun { ObsidianShelf.testVault = home.appendingPathComponent("Vault", isDirectory: true) }
         if isTestRun, args.contains("-seed") {
             file.write(Store.seed(), version: Guide.appVersion)
             transcriptShelf.write(Store.seedTranscript())
+            Store.seedReading().forEach(readingShelf.write)
+            readingShelf.setPosition("seed-walk", 0.4)
+            readingShelf.setPosition("seed-bread", 0.75)
+            readingShelf.setMarkPlace("seed-article", mark: "seed-mark-sleep", at: 0.35)
         }
+        // A test run may open on a tab and a card ("-openTab read -openItem
+        // seed-article") — how the pictures for How it works are taken.
+        if isTestRun, let i = args.firstIndex(of: "-openItem"), i + 1 < args.count { launchOpen = args[i + 1] }
         reload()
         // -scratch only: "-scratchAdd <link>" saves a link at launch, so a real
         // video can be tried in a throwaway list without tapping through Add.
@@ -67,6 +104,9 @@ final class Store: ObservableObject {
         }
         adoptLocalListIfCloudIsEmpty()
         backUpDaily()
+        // Old copies kept aside by "Make a new copy" last only until the next launch.
+        let shelf = readingShelf
+        readingQueue.async { shelf.dropAllSpares() }
         watchForChanges()
     }
 
@@ -79,7 +119,7 @@ final class Store: ObservableObject {
             .appendingPathComponent("AMSWatchLater", isDirectory: true)
         let local = LibraryFile(url: support.appendingPathComponent("watchlater.json")).read()
         guard !local.live.isEmpty else { return }
-        library = file.write(local, version: Guide.appVersion)
+        take(file.write(local, version: Guide.appVersion))
         say("Moved \(local.live.count) videos into iCloud")
     }
 
@@ -145,22 +185,259 @@ final class Store: ObservableObject {
                         .init(question: "Why do cold and exercise help?", answer: "They make the body build more mitochondria.")],
             madeAt: Date().addingTimeInterval(-86_400))
         lecture.body = "Ask about insulin and sleep."
+        article.marks = [Mark(id: "seed-mark-sleep", seconds: nil, text: "Deep sleep is when the day is filed away", at: 0.35)]
+        func read(_ id: String, _ title: String, _ site: String, _ minutes: Int, daysAgo: Double,
+                  kind: ItemKind = .article) -> Video {
+            var x = Video(videoId: nil, url: "https://example.com/\(id)", title: title, channel: site,
+                          seconds: minutes * 60, savedAt: Date().addingTimeInterval(-daysAgo * 86_400), kind: kind)
+            x.id = "seed-\(id)"
+            return x
+        }
         return Library(items: [
             v("seedfour000", "Four minutes on knots", "Rope Club", 4 * 60, daysAgo: 0),
+            read("walk", "The quiet power of a morning walk", "Field Notes", 6, daysAgo: 0.5),
             fifteen,
             article,
+            read("bread", "How bread rises: a short guide to yeast", "Kitchen Letters", 11, daysAgo: 3),
+            read("cabin", "A cabin at the edge of the map", "Long Reads Weekly", 14, daysAgo: 4, kind: .page),
             fifty,
             lecture,
         ])
     }
 
+    // MARK: Test runs: where to start
+
+    static var launchTab: AppTab {
+        let args = ProcessInfo.processInfo.arguments
+        guard args.contains("-uiTesting") || args.contains("-scratch"),
+              let i = args.firstIndex(of: "-openTab"), i + 1 < args.count else { return .watch }
+        return AppTab(rawValue: args[i + 1]) ?? .watch
+    }
+
+    /// A card to open once at launch (test runs only); taken by the tab that shows it.
+    private var launchOpen: String?
+    func takeLaunchOpen() -> String? { defer { launchOpen = nil }; return launchOpen }
+
+    // MARK: Read later
+
+    /// The clean copy of an article: the one on file (fetched from iCloud
+    /// first when the other device made it), or a fresh one made from the page.
+    /// The page and the making together never take more than 15 seconds, and
+    /// it always says why when there is nothing to show. `fresh`: "Make a new
+    /// copy" — the page is read again and its copy replaces the old one.
+    func loadReading(_ v: Video, fresh: Bool = false, began: Date = Date(),
+                     step: @MainActor (String) -> Void = { _ in }) async -> ReadingLoad {
+        let shelf = readingShelf
+        // The whole wait — his place, the copy from iCloud, the page — stays
+        // within about 15 seconds.
+        let deadline = began.addingTimeInterval(15)
+        if !fresh {
+            if let c = shelf.read(v.id) { return .ready(c) }
+            // Made on the other device and not here yet: wait for it rather
+            // than make a second one (finding 3).
+            if shelf.copyState(v.id) == .inCloud {
+                step(ReadingLoad.fromCloud)
+                if let c = await shelf.fetchCopy(v.id, seconds: 4) { return .ready(c) }
+            }
+        }
+        if offline { return .trouble("There is no offline copy of this page yet, and no connection to make one.") }
+        // The page was closed meanwhile: no 15 seconds of fetching for nothing.
+        if Task.isCancelled { return .trouble("Closed before the copy was made.") }
+        step(fresh ? "Making a new copy of the page…" : ReadingLoad.making)
+        let url = v.url, title = v.title
+        let made: Made? = await Store.within(max(8, deadline.timeIntervalSinceNow)) {
+            guard let html = await YouTubeClient.shared.html(url) else { return Made.noPage }
+            guard let blocks = Readability.extract(html, title: title) else { return Made.noText }
+            return Made.blocks(blocks)
+        }
+        switch made {
+        case nil, .noPage?:
+            return .trouble("The page did not load — no connection, or it took longer than 15 seconds.")
+        case .noText?:
+            return .trouble("This page has no clean text to show — it may be behind a paywall, or built only with scripts.")
+        case .blocks(let blocks)?:
+            let copy = ReadingCopy(id: v.id, url: v.url, blocks: blocks)
+            // Never over a copy that is still on its way from iCloud — only
+            // when he asked for a new one.
+            if fresh || shelf.copyState(v.id) != .inCloud { readingQueue.async { shelf.write(copy) } }
+            return .ready(copy)
+        }
+    }
+
+    enum Made: Sendable { case noPage, noText, blocks([ReadBlock]) }
+
+    /// The place to open at, keeping whichever is later (finding 2). Waits
+    /// (at most 2 s) only when his place is in iCloud but not on this device.
+    func refreshReadingPosition(_ id: String, step: @MainActor (String) -> Void = { _ in }) async {
+        let shelf = readingShelf
+        if shelf.positionNeedsCloud(id) { step(ReadingLoad.placeFromCloud) }
+        guard let p = await shelf.freshPosition(id) else { return }
+        adoptPosition(id, p)
+    }
+
+    /// "Make a new copy": the old copy is kept aside until the next launch, so
+    /// the toast's Undo can put it back.
+    func keepSpareCopy(_ c: ReadingCopy) { let shelf = readingShelf; readingQueue.async { shelf.keepSpare(c) } }
+    func dropSpareCopy(_ id: String) { let shelf = readingShelf; readingQueue.async { shelf.dropSpare(id) } }
+    func restoreCopy(_ c: ReadingCopy) {
+        let shelf = readingShelf
+        readingQueue.async { shelf.write(c); shelf.dropSpare(c.id) }
+    }
+
+    private func adoptPosition(_ id: String, _ p: ReadingPosition) {
+        if let mine = readStamp[id], mine >= p.savedAt { return }
+        readAt[id] = p.at
+        readStamp[id] = p.savedAt
+    }
+
+    /// Kept when he moved: `savedAt` is when he was there. A place older than
+    /// one already known — here or on file — never covers it.
+    func setReadingPosition(_ id: String, _ at: Double, savedAt: Date) {
+        let a = min(max(at, 0), 1)
+        guard abs((readAt[id] ?? -1) - a) > 0.004 else { return }
+        if let known = readStamp[id], known > savedAt { return }
+        readAt[id] = a
+        readStamp[id] = savedAt
+        writePlace(id, ReadingPosition(at: a, savedAt: savedAt))
+    }
+
+    private func writePlace(_ id: String, _ mine: ReadingPosition) {
+        let shelf = readingShelf
+        placesInFlight.insert(id)
+        readingQueue.async { [weak self] in
+            let onFile = shelf.setPosition(id, mine)
+            Task { @MainActor in
+                guard let self else { return }
+                self.placesInFlight.remove(id)
+                // Only in iCloud and not here in time: keep it for the next look.
+                guard let onFile else { self.pendingPlaces[id] = mine; return }
+                if self.pendingPlaces[id] == mine { self.pendingPlaces[id] = nil }
+                // The file held a later place (the other device): that one stands.
+                if onFile != mine { self.adoptPosition(id, onFile) }
+            }
+        }
+    }
+
+    private func writeMarkPlaces(_ id: String, _ places: [String: Double]) {
+        let shelf = readingShelf
+        marksInFlight.insert(id)
+        readingQueue.async { [weak self] in
+            let ok = shelf.setMarkPlaces(id, places)
+            Task { @MainActor in
+                guard let self else { return }
+                self.marksInFlight.remove(id)
+                if ok {
+                    for k in places.keys { self.pendingMarks[id]?[k] = nil }
+                    if self.pendingMarks[id]?.isEmpty == true { self.pendingMarks[id] = nil }
+                } else {
+                    self.pendingMarks[id, default: [:]].merge(places) { _, new in new }
+                }
+            }
+        }
+    }
+
+    /// Waits for the reading files waiting to be written — the app is going to
+    /// the background or quitting (round 3, finding 3). On the iPhone the queue
+    /// drains inside background time; on the Mac it is waited for only at quit,
+    /// and never longer than 1.5 s, so an offline iCloud file cannot freeze the
+    /// window (round 4, finding A).
+    func flushReadingFiles(atQuit: Bool = false) {
+        #if os(iOS)
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = UIApplication.shared.beginBackgroundTask(withName: "Reading place") {
+            UIApplication.shared.endBackgroundTask(task); task = .invalid
+        }
+        readingQueue.async {
+            DispatchQueue.main.async { if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid } }
+        }
+        #else
+        guard atQuit else { return }
+        let done = DispatchGroup()
+        done.enter()
+        readingQueue.async { done.leave() }
+        _ = done.wait(timeout: .now() + 1.5)
+        #endif
+    }
+
+    /// Every changed place and mark-place file, read off the main thread and
+    /// taken in on it — the Read tab calls it when it shows, so a place from
+    /// the other device shows in the progress line. Unchanged files are skipped.
+    func refreshReadingPositions() {
+        guard !scanning else { return }
+        scanning = true
+        let shelf = readingShelf, known = shelfDates
+        Task.detached(priority: .utility) { [weak self] in
+            let found = shelf.scan(known: known)
+            await MainActor.run { self?.takeScan(found) }
+        }
+    }
+
+    private func takeScan(_ s: ShelfScan) {
+        scanning = false
+        shelfDates = s.dates
+        // What could not be written last time, merged in now.
+        for (id, p) in pendingPlaces where !placesInFlight.contains(id) { writePlace(id, p) }
+        for (id, m) in pendingMarks where !marksInFlight.contains(id) { writeMarkPlaces(id, m) }
+        for (id, p) in s.positions { adoptPosition(id, p) }
+        guard !s.marks.isEmpty else { return }
+        for (id, m) in s.marks { markPlaces[id, default: [:]].merge(m) { mine, _ in mine } }
+        let patched = library.withPlaces(markPlaces)
+        if patched != library { library = patched }
+    }
+
+    /// The first of: the work's answer, or nil after `seconds`. The work runs
+    /// off the main thread, and the wait ends on time even when it does not.
+    nonisolated static func within<T: Sendable>(_ seconds: Double, _ work: @escaping @Sendable () async -> T?) async -> T? {
+        let gate = Gate()
+        return await withCheckedContinuation { (cont: CheckedContinuation<T?, Never>) in
+            let timer = Task.detached {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                if gate.open() { cont.resume(returning: nil) }
+            }
+            let job = Task.detached(priority: .userInitiated) {
+                let r = await work()
+                if gate.open() { timer.cancel(); cont.resume(returning: r) }
+            }
+            Task.detached {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                job.cancel()
+            }
+        }
+    }
+
+    /// Opens once: the first of the work and the clock to arrive answers.
+    final class Gate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false
+        func open() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
+    }
+
+    // MARK: The list, as it comes in
+
+    /// Every new state of the list comes through here: places of marks made
+    /// while reading are put back, and a card that is finally gone (its
+    /// tombstone expired) takes its reading files with it (finding 14).
+    private func take(_ new: Library) {
+        // Only cards whose 30-day Undo time is over, and never on an empty
+        // list (a list that could not be read comes back empty).
+        let cutoff = Date().addingTimeInterval(-Double(Library.tombstoneDays) * 86_400)
+        let expired = Set(library.items.filter { ($0.deletedAt ?? .distantFuture) < cutoff }.map(\.id))
+        let gone = new.items.isEmpty ? [] : expired.subtracting(new.items.map(\.id))
+        library = new.withPlaces(markPlaces)
+        guard !gone.isEmpty else { return }
+        for id in gone { readAt[id] = nil; readStamp[id] = nil; markPlaces[id] = nil }
+        let shelf = readingShelf
+        readingQueue.async { gone.forEach(shelf.remove) }
+    }
+
     // MARK: Load & save
 
     func reload() {
-        library = file.read()
+        take(file.read())
         transcripts = transcriptShelf.all()
+        refreshReadingPositions()
         drainInbox()
-        Task { await resolveBare(); await fetchThumbs() }
+        Task { await resolveBare(); await fetchThumbs(); await recheckSiteOnly() }
         lookForTranscripts()
     }
 
@@ -203,7 +480,7 @@ final class Store: ObservableObject {
     private func commit(_ change: (inout Library) -> Void) {
         var lib = library
         change(&lib)
-        library = file.write(lib, version: Guide.appVersion)
+        take(file.write(lib, version: Guide.appVersion))
     }
 
     private func stamp(_ id: String, _ change: (inout Video) -> Void) {
@@ -257,9 +534,9 @@ final class Store: ObservableObject {
         // A file another device wrote may only be a placeholder here yet.
         try? FileManager.default.startDownloadingUbiquitousItem(at: file.url)
         let fresh = file.read()
-        if fresh != library {
-            library = fresh
-            Task { await resolveBare(); await fetchThumbs() }
+        if fresh.withPlaces(markPlaces) != library {
+            take(fresh)
+            Task { await resolveBare(); await fetchThumbs(); await recheckSiteOnly() }
         }
     }
 
@@ -371,6 +648,28 @@ final class Store: ObservableObject {
         }
     }
 
+    /// A page saved while it could not be read keeps only the site's name as
+    /// its title and "page" as its kind, so it lands in Read whatever it is.
+    /// Once a launch, while online, such a card is looked at again; a page
+    /// that answers sets its title and kind right, once (finding 13).
+    func recheckSiteOnly() async {
+        guard !offline else { return }
+        let waiting = library.items.filter { v in
+            v.deletedAt == nil && v.videoId == nil && v.kind == .page && v.checkedAt == nil
+                && !rechecked.contains(v.id) && (v.title == v.url || v.title == Page.host(of: v.url))
+        }
+        for v in waiting {
+            rechecked.insert(v.id)
+            let url = v.url
+            guard let m = await Store.within(8, { await YouTubeClient.shared.page(url) }), m.title != nil else { continue }
+            stamp(v.id) { item in
+                guard item.title == v.title else { return }   // he renamed it meanwhile
+                self.apply(m, to: &item)
+                item.checkedAt = Date()
+            }
+        }
+    }
+
     func fetchThumbs() async {
         guard !offline else { return }
         for item in library.live where !Thumbs.have(item.thumbKey) && item.thumbnailURL != nil {
@@ -421,7 +720,7 @@ final class Store: ObservableObject {
         else {
             // Undo puts back the day it was watched, not today.
             let was = v.watchedAt
-            say(v.kind.isTimed ? "Unwatched — back on Watch" : "Unread — back on Watch",
+            say(v.kind.isTimed ? "Unwatched — back on Watch" : "Unread — back on Read",
                 undo: { [weak self] in self?.stamp(v.id) { $0.watchedAt = was } })
         }
     }
@@ -459,10 +758,16 @@ final class Store: ObservableObject {
     /// The card as it is NOW (the view may hold an older copy).
     func current(_ id: String) -> Video? { library.items.first { $0.id == id } }
 
-    func addMark(to id: String, seconds: Int?, text: String) {
+    /// `at`: where in an article it was made (0 … 1), for marks made while reading.
+    func addMark(to id: String, seconds: Int?, text: String, at: Double? = nil) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty || seconds != nil else { return }
-        stamp(id) { $0.marks.append(Mark(seconds: seconds, text: t)) }
+        let m = Mark(seconds: seconds, text: t, at: at)
+        if let at {
+            markPlaces[id, default: [:]][m.id] = at
+            writeMarkPlaces(id, [m.id: at])
+        }
+        stamp(id) { $0.marks.append(m) }
     }
 
     func updateMark(in id: String, _ mark: Mark) {
@@ -615,4 +920,48 @@ extension ISO8601DateFormatter {
         f.formatOptions = [.withFullDate]
         return f
     }()
+}
+
+// MARK: - Demo articles (test runs only; invented words)
+
+extension Store {
+    static func seedReading() -> [ReadingCopy] {
+        func p(_ t: String) -> ReadBlock { ReadBlock(.paragraph, t) }
+        func h(_ t: String) -> ReadBlock { ReadBlock(.heading, t, level: 2) }
+        func li(_ t: String, _ n: Int? = nil) -> ReadBlock { ReadBlock(.item, t, number: n) }
+        func q(_ t: String) -> ReadBlock { ReadBlock(.quote, t) }
+        let sleep = ReadingCopy(id: "seed-article", url: "https://example.com/sleep", blocks: [
+            p("Most of us treat sleep as the part of the day when nothing happens. The lights go out, the phone goes face down, and we pick up where we left off eight hours later. But the brain is busy all night, and much of what it does there decides how well the next day goes."),
+            p("Researchers who watch sleeping volunteers see the same pattern again and again: a slow slide into deep sleep, a lighter stretch with vivid dreams, then the whole cycle once more, four or five times a night."),
+            h("What deep sleep does"),
+            p("In the first half of the night the slow, deep waves dominate. This is when the day's events are replayed and moved from short-term storage into a longer-lasting place. People who learn a list of words in the evening remember more of it after a full night than after the same hours awake."),
+            q("Sleep is not the absence of work. It is a different kind of work."),
+            p("Deep sleep also clears out the by-products of a busy brain. Fluid flows more freely between the cells while we sleep, and it carries away what the day left behind."),
+            h("Three habits that help most"),
+            li("Go to bed and get up at the same time, weekends included.", 1),
+            li("Keep the bedroom cool, dark and quiet.", 2),
+            li("Leave the screen in another room for the last half hour.", 3),
+            p("None of these is new, and none of them is hard. The trick is doing them on the nights when it would be easier not to — which, it turns out, is most nights."),
+            h("When it goes wrong"),
+            p("One short night is rarely a problem; the body catches up. A long run of short nights is different. Attention drifts, moods sharpen, and the memory that deep sleep was meant to file away is simply not there the next morning."),
+            p("If you take one thing from all this, let it be the first habit. A steady rhythm does more than any gadget, pill or tea, and it costs nothing at all."),
+        ])
+        let walk = ReadingCopy(id: "seed-walk", url: "https://example.com/walk", blocks: [
+            p("A walk before breakfast is the cheapest habit there is. Twenty minutes outside, in daylight, sets the body clock for the whole day and makes the evening easier."),
+            p("You do not need a route, a watch or a goal. Just go out of the door and come back when the coffee is calling."),
+            h("Why the morning"),
+            p("Light early in the day is the strongest signal the body clock gets. Even on a grey day there is far more light outside than in any kitchen."),
+            p("People who walk in the morning tend to fall asleep earlier and wake more easily. The walk itself matters less than the light that comes with it."),
+        ])
+        let bread = ReadingCopy(id: "seed-bread", url: "https://example.com/bread", blocks: [
+            p("Yeast is a living thing, and bread rises because it is hungry. Give it flour and water and a little warmth, and it turns the sugars in the flour into gas and flavour."),
+            h("Slow is better"),
+            p("A dough left in a cool place overnight tastes deeper than one rushed in an hour. The yeast has time to do more than make bubbles."),
+            li("Use less yeast than the packet says."),
+            li("Let the dough rise in the fridge."),
+            li("Bake it hot, straight from the cold."),
+            p("The crust will be darker, the crumb more open, and the kitchen will smell like a bakery for the rest of the morning."),
+        ])
+        return [sleep, walk, bread]
+    }
 }

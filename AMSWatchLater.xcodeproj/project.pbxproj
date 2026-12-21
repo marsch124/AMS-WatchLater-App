@@ -18,6 +18,7 @@
 		39267DC6D99BEB3FEDF4CBF2 /* Obsidian.swift in Sources */ = {isa = PBXBuildFile; fileRef = 558D91D9B5A8E0F76E126539 /* Obsidian.swift */; };
 		44F2A73034F1A991AF2C382D /* Marks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C918B1D404B9CA17CE325B22 /* Marks.swift */; };
 		4800FF38B2F973879F2A8A91 /* Tabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DA7243FB1A6D23205013DF6 /* Tabs.swift */; };
+		5173EFB7B71598D4FB95AA0B /* ReadTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4D6D84A7C4BBE696C98875C /* ReadTab.swift */; };
 		5A3C72D6F9BC7D04FE4F4EDC /* Guide.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2C7D60DEF084754F482002 /* Guide.swift */; };
 		5AC6BB8DB85D77CD6460EC4B /* CardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00345E5BB52CA1C518444E1 /* CardView.swift */; };
 		661CAD3E5AAD570D97EDDF62 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C5A18771B0B3E45FBA975F9 /* RootView.swift */; };
@@ -31,6 +32,7 @@
 		BEEA5322B55849275B46AAE3 /* TranscriptFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B086522C98790536A3A462B3 /* TranscriptFetcher.swift */; };
 		C317A53F834231735B35A3C7 /* AMSWatchLaterShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 22BD89B003CF118F54F5AF3E /* AMSWatchLaterShare.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E901050ECE5749743BA3782F /* Summariser.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4DCC6D4E6323FB1C65538BE /* Summariser.swift */; };
+		F1DB116B72B82DA9CEFCD109 /* ItemView+Reader.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD98357AC7CC91A92641498 /* ItemView+Reader.swift */; };
 		F22D726748D99E1292A93363 /* Glyphs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 858F086709B91534488E4363 /* Glyphs.swift */; };
 		FD60276AA6B41D6BFDAE1DD2 /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4156E4B940F2AEE5844202C7 /* Player.swift */; };
 /* End PBXBuildFile section */
@@ -92,7 +94,9 @@
 		D719F705B3A4B8E90666F6F8 /* AMSWatchLaterUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = AMSWatchLaterUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E3E71EBBEB17FA9051AF8D0E /* YouTubeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeClient.swift; sourceTree = "<group>"; };
 		E4DCC6D4E6323FB1C65538BE /* Summariser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Summariser.swift; sourceTree = "<group>"; };
+		EFD98357AC7CC91A92641498 /* ItemView+Reader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ItemView+Reader.swift"; sourceTree = "<group>"; };
 		F32F578ADC46452945771CE8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F4D6D84A7C4BBE696C98875C /* ReadTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadTab.swift; sourceTree = "<group>"; };
 		F75E2D37C9399475D78BCFEE /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -124,9 +128,11 @@
 				BB2C7D60DEF084754F482002 /* Guide.swift */,
 				19AC4FD5B1AEB03A61194089 /* GuideKit.swift */,
 				2525D2FCE3E90BF03FC51904 /* ItemView.swift */,
+				EFD98357AC7CC91A92641498 /* ItemView+Reader.swift */,
 				C918B1D404B9CA17CE325B22 /* Marks.swift */,
 				558D91D9B5A8E0F76E126539 /* Obsidian.swift */,
 				4156E4B940F2AEE5844202C7 /* Player.swift */,
+				F4D6D84A7C4BBE696C98875C /* ReadTab.swift */,
 				0C5A18771B0B3E45FBA975F9 /* RootView.swift */,
 				63E0B4F4B32FE380920F4DF5 /* Sheets.swift */,
 				F75E2D37C9399475D78BCFEE /* Store.swift */,
@@ -345,10 +351,12 @@
 				F22D726748D99E1292A93363 /* Glyphs.swift in Sources */,
 				5A3C72D6F9BC7D04FE4F4EDC /* Guide.swift in Sources */,
 				271F6517C08B4EC44614CB08 /* GuideKit.swift in Sources */,
+				F1DB116B72B82DA9CEFCD109 /* ItemView+Reader.swift in Sources */,
 				09401FC3885CA69979211346 /* ItemView.swift in Sources */,
 				44F2A73034F1A991AF2C382D /* Marks.swift in Sources */,
 				39267DC6D99BEB3FEDF4CBF2 /* Obsidian.swift in Sources */,
 				FD60276AA6B41D6BFDAE1DD2 /* Player.swift in Sources */,
+				5173EFB7B71598D4FB95AA0B /* ReadTab.swift in Sources */,
 				661CAD3E5AAD570D97EDDF62 /* RootView.swift in Sources */,
 				252723E03656D8EB10339783 /* Sheets.swift in Sources */,
 				32D68139595A9037894C1405 /* Store.swift in Sources */,
@@ -527,7 +535,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.10;
+				MARKETING_VERSION = 0.11;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -593,7 +601,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.10;
+				MARKETING_VERSION = 0.11;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

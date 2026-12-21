@@ -19,6 +19,8 @@ struct TabTheme: Equatable {
     let ink: Color        // headings and text written ON the soft colour
 
     static let watch    = TabTheme(accent: .dyn(0x1d7a5f, 0x5cc0a0), soft: .dyn(0xe2efe9, 0x22332d), ink: .dyn(0x12523f, 0x8ad9bd))
+    /// Read (0.11): indigo, the colour of ink — no other tab or mark uses it.
+    static let read     = TabTheme(accent: .dyn(0x4a4fb3, 0x9da3f2), soft: .dyn(0xe6e7f8, 0x25273f), ink: .dyn(0x31358a, 0xc3c6f8))
     static let library  = TabTheme(accent: .dyn(0x9a6b12, 0xd8ad5c), soft: .dyn(0xf7edd8, 0x332d1f), ink: .dyn(0x6e4b08, 0xe8c47f))
     static let topics   = TabTheme(accent: .dyn(0x8a5a8f, 0xc79bcd), soft: .dyn(0xf1e6f3, 0x332738), ink: .dyn(0x623d66, 0xdcb8e0))
     static let find     = TabTheme(accent: .dyn(0x1f6f99, 0x6cb6e0), soft: .dyn(0xe1eef6, 0x1d2d38), ink: .dyn(0x154f6e, 0x9fd0ec))

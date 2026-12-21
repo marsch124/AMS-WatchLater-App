@@ -19,8 +19,12 @@ struct WatchView: View {
 
     private var rows: [Video] {
         if let plan { return plan }
-        return shelf.apply(to: store.library)
+        return shelf.apply(to: lib)
     }
+
+    /// 0.11: Watch holds what plays — videos and podcasts. Articles and pages
+    /// are in Read.
+    private var lib: Library { store.library.watching }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -50,7 +54,7 @@ struct WatchView: View {
             Group {
                 switch which {
                 case .add:   AddSheet()
-                case .plan:  PlanSheet(pool: shelf.apply(to: store.library)) { plan = $0; sheet = nil }
+                case .plan:  PlanSheet(pool: shelf.apply(to: lib)) { plan = $0; sheet = nil }
                 }
             }
             .environment(\.theme, .watch).tint(TabTheme.watch.accent)
@@ -66,7 +70,7 @@ struct WatchView: View {
 
     private var header: some View {
         ScreenTitle(title: "Watch", identifier: "wl-screen-watch") {
-            let open = store.library.open
+            let open = lib.open
             Text("\(open.count) · \(Clock.total(open))")
                 .font(Type.small).foregroundStyle(Paper.accentInk)
                 .accessibilityIdentifier("wl-tally")
@@ -76,9 +80,9 @@ struct WatchView: View {
     // MARK: Pills
 
     private var buckets: some View {
-        let counts = Shelf.counts(store.library)
-        let shorts = Shelf.shortsCount(store.library)
-        let together = Shelf.togetherCount(store.library)
+        let counts = Shelf.counts(lib)
+        let shorts = Shelf.shortsCount(lib)
+        let together = Shelf.togetherCount(lib)
         return FlowRow(spacing: 8) {
             Text("I have").font(Type.small).foregroundStyle(Paper.inkSoft)
             ForEach(Bucket.allCases) { b in
@@ -118,7 +122,7 @@ struct WatchView: View {
             .menuStyle(.button).buttonStyle(.plain)
             .accessibilityIdentifier("wl-sort")
 
-            let kinds = Shelf.kinds(store.library, done: shelf.showWatched)
+            let kinds = Shelf.kinds(lib, done: shelf.showWatched)
             if kinds.count > 1 {
                 Pill(title: "All kinds", on: shelf.kind == nil, identifier: "wl-kind-all") { shelf.kind = nil; plan = nil }
                 ForEach(kinds, id: \.kind) { k in
@@ -132,7 +136,7 @@ struct WatchView: View {
             if let t = shelf.tag {
                 Pill(title: t, on: true, identifier: "wl-tag-clear") { shelf.tag = nil }
             }
-            let tags = Shelf.tags(store.library)
+            let tags = Shelf.tags(lib)
             if shelf.tag == nil, !tags.isEmpty {
                 Menu {
                     ForEach(tags, id: \.tag) { t in Button("\(t.tag) · \(t.count)") { shelf.tag = t.tag } }
@@ -250,10 +254,10 @@ struct WatchView: View {
     private var emptyNote: some View {
         VStack(spacing: 10) {
             PlayMark(size: 44, weight: 3).foregroundStyle(Paper.accent)
-            Text(store.library.open.isEmpty ? "Nothing waiting." : "Nothing fits here.")
+            Text(lib.open.isEmpty ? "Nothing waiting." : "Nothing fits here.")
                 .font(.system(size: 20, weight: .semibold)).foregroundStyle(Paper.accentInk)
-            Text(store.library.open.isEmpty
-                 ? "Save a video, an article or any page with Add, or share one to WatchLater."
+            Text(lib.open.isEmpty
+                 ? "Save a video or a podcast with Add, or share one to WatchLater. Articles go to Read."
                  : "Try a longer slot, or Everything.")
                 .font(Type.body).foregroundStyle(Paper.inkSoft).multilineTextAlignment(.center)
         }

@@ -5,7 +5,7 @@ import Foundation
 /// covers nearly all of them. Pure functions over the HTML, all tested.
 public enum Page {
 
-    public struct Meta: Equatable {
+    public struct Meta: Equatable, Sendable {
         public var title: String?
         public var site: String?
         public var imageURL: String?

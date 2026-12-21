@@ -285,6 +285,22 @@ final class WatchLaterUITests: XCTestCase {
         XCTAssertTrue(waitFor(app, "wl-tick-seed-seedfour000"), "and waits on Watch again, unwatched")
     }
 
+    /// Test 12 (0.11) — Read later: articles wait in Read, not on Watch, and
+    /// one opens as a clean reading page with its own main button.
+    func testReadTabOpensAnArticle() {
+        let app = launch(seeded: true)
+        XCTAssertTrue(waitFor(app, "wl-open-seed-seedfour000"), "Watch shows what plays")
+        XCTAssertTrue(absent(app, "wl-open-seed-article"), "an article is not on Watch")
+        tap(app, "tab-read")
+        XCTAssertTrue(waitFor(app, "wl-screen-read"), "the Read tab opens")
+        tap(app, "wl-open-seed-article")
+        XCTAssertTrue(waitFor(app, "wl-reader-text"), "the article opens as clean text")
+        XCTAssertTrue(waitFor(app, "wl-mark-at-0"), "and the thought kept at its place in the text")
+        #if os(iOS)
+        XCTAssertTrue(waitFor(app, "wl-reader-done"), "and Done reading at hand")
+        #endif
+    }
+
     /// Test 11 (0.10) — How it works is a picture guide: parts with pictures that
     /// open bigger, and "Signs in this app" at the end. Found by identifiers only.
     func testHowItWorksShowsPicturesAndSigns() {
@@ -379,8 +395,14 @@ final class WatchLaterUITests: XCTestCase {
         tap(app, "wl-pick-seed-seedfour000")
         usleep(800_000)
         // Bring the card up, clear of the Add button and the tab bar.
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-        from.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)))
+        // 0.11: by how far it has to go (Watch got shorter when articles moved
+        // to Read), slowly, so the card stops with its corner buttons in view.
+        let lift = frame(app, "wl-open-seed-seedfour000").minY - 110
+        if lift > 10 {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -lift)),
+                       withVelocity: .slow, thenHoldForDuration: 0.5)
+        }
         usleep(1_200_000)
         let pic = frame(app, "wl-open-seed-seedfour000")
         guideShot(app, "card", top: pic.minY - 8, bottom: frame(app, "wl-bin-seed-seedfour000").maxY + 12, circles: [
@@ -398,6 +420,35 @@ final class WatchLaterUITests: XCTestCase {
                   bottom: frame(app, "wl-mark-row-1").maxY + 10, circles: [
                     (2, "wl-mark-add", .leading), (3, "wl-mark-jump-0", .leading)],
                   points: [(1, CGPoint(x: title.midX + 60, y: title.minY - 130))])
+
+        // Read (0.11): the list with its progress lines, then the end of an
+        // article — a thought kept at its place, and the bar to keep or finish.
+        fresh()
+        tap(app, "tab-read")
+        XCTAssertTrue(waitFor(app, "wl-open-seed-bread"))
+        guideShot(app, "read", top: frame(app, "wl-screen-read").minY - 8,
+                  bottom: frame(app, "wl-open-seed-bread").maxY + 8, circles: [
+                    (1, "wl-open-seed-article", .leading), (2, "wl-read-progress-seed-walk", .leading)])
+        tap(app, "wl-open-seed-article")
+        XCTAssertTrue(waitFor(app, "wl-reader-text"))
+        let bar = frame(app, "wl-reader-progress")
+        for _ in 0..<12 {
+            let m = frame(app, "wl-mark-at-0")
+            if m.height > 0, m.maxY < bar.minY - 20 { break }
+            app.swipeUp(velocity: .slow); usleep(500_000)
+        }
+        // Then a slow drag (no fling) so the kept thought sits just above the bar.
+        let gap = bar.minY - 30 - frame(app, "wl-mark-at-0").maxY
+        if gap > 10 {
+            let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: 250))
+            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: gap)),
+                       withVelocity: .slow, thenHoldForDuration: 0.5)
+            usleep(800_000)
+        }
+        let heading = app.staticTexts["When it goes wrong"].frame
+        guideShot(app, "read~2", top: heading.minY - 12, bottom: frame(app, "wl-reader-done").maxY + 10, circles: [
+                    (4, "wl-mark-at-0", .leading), (5, "wl-reader-keep", .top), (6, "wl-reader-done", .top)],
+                  points: [(3, CGPoint(x: heading.maxX + 28, y: heading.midY))])
 
         // Library, then Learn on the seeded lecture.
         fresh()

@@ -2,7 +2,7 @@ import Foundation
 
 /// What kind of thing a saved link is. Decides the words on the card ("Watched"
 /// or "Read"), whether a mark carries a time, and which picture to show.
-public enum ItemKind: String, Codable, CaseIterable, Identifiable {
+public enum ItemKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case video, article, podcast, page
     public var id: String { rawValue }
 
@@ -17,6 +17,9 @@ public enum ItemKind: String, Codable, CaseIterable, Identifiable {
 
     /// Videos and podcasts play; a mark on them remembers a moment.
     public var isTimed: Bool { self == .video || self == .podcast }
+
+    /// Articles and pages are read (0.11: they live in the Read tab).
+    public var isReading: Bool { !isTimed }
 }
 
 /// A moment worth keeping: "at 12:34 — the bit about sleep". On an article or
@@ -30,12 +33,17 @@ public struct Mark: Codable, Identifiable, Equatable, Hashable {
     // the widening gaps it is (see `Review`). Absent in older files.
     public var reviewedAt: Date?
     public var reviewStep: Int?
+    // Since 0.11 — Read later: where in an article the mark was made, as a
+    // share of the text (0 … 1, shown "at 40 %"). Absent in older files, and on
+    // anything that plays.
+    public var at: Double?
 
-    public init(id: String = Video.newID(), seconds: Int?, text: String, createdAt: Date = Date()) {
+    public init(id: String = Video.newID(), seconds: Int?, text: String, createdAt: Date = Date(), at: Double? = nil) {
         self.id = id
         self.seconds = seconds
         self.text = text
         self.createdAt = createdAt
+        self.at = at
     }
 }
 
@@ -192,15 +200,21 @@ public struct Video: Codable, Identifiable, Equatable, Hashable {
         !note.isEmpty || !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !marks.isEmpty
     }
 
-    /// Timed marks by their moment, then the untimed ones by when he wrote them.
+    /// Timed marks by their moment; then marks made while reading, in the
+    /// order of the text; then the plain ones by when he wrote them. One total
+    /// order (0.11 review, finding 12): ties fall to the time written, then the id.
     public var sortedMarks: [Mark] {
-        marks.sorted { a, b in
-            switch (a.seconds, b.seconds) {
-            case let (x?, y?): return x == y ? a.createdAt < b.createdAt : x < y
-            case (.some, .none): return true
-            case (.none, .some): return false
-            case (.none, .none): return a.createdAt < b.createdAt
-            }
+        func key(_ m: Mark) -> (Int, Double) {
+            if let s = m.seconds { return (0, Double(s)) }
+            if let a = m.at { return (1, a) }
+            return (2, 0)
+        }
+        return marks.sorted { a, b in
+            let x = key(a), y = key(b)
+            if x.0 != y.0 { return x.0 < y.0 }
+            if x.1 != y.1 { return x.1 < y.1 }
+            if a.createdAt != b.createdAt { return a.createdAt < b.createdAt }
+            return a.id < b.id
         }
     }
 
