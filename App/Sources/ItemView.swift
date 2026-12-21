@@ -33,7 +33,9 @@ struct ItemView: View {
     @State var shownAnswers: Set<Int> = []
     @FocusState var focus: Field?
     // 0.11 Read later — the reading page's own state (see ItemView+Reader).
-    @State var reading: ReadingLoad = .loading
+    @State var reading: ReadingLoad = .loading(ReadingLoad.making)
+    /// His saved place when the page opened (fresh from iCloud).
+    @State var readingStart: Double?
     @State var tracker = ReadTracker()
     @State var jumpTo: Double?
     @State var keeping = false
@@ -320,7 +322,9 @@ struct ItemView: View {
                 : "Write the quote or the thought first."
             return
         }
-        store.addMark(to: v.id, seconds: seconds, text: text, at: v.kind.isReading ? tracker.at : nil)
+        // A place only with the clean text on screen — never a dead "at 0 %" (finding 5).
+        store.addMark(to: v.id, seconds: seconds, text: text,
+                      at: v.kind.isReading && reading.copy != nil ? tracker.at : nil)
         markText = ""
         markTime = ""
         markMissing = nil
@@ -357,11 +361,9 @@ struct ItemView: View {
                 .accessibilityIdentifier("wl-mark-jump-\(i)")
             } else if let place = m.positionLabel {
                 // Made while reading: tap to go back to that spot in the text.
+                // Words only — the page sign means "article" in this app.
                 Button { jumpTo = m.at } label: {
-                    HStack(spacing: 5) {
-                        PageMark(size: 14, weight: 1.6)
-                        Text(place).font(Type.badge)
-                    }
+                    Text(place).font(Type.badge)
                     .foregroundStyle(Paper.accentInk)
                     .padding(.horizontal, 9).padding(.vertical, 6)
                     .background(Capsule().fill(Paper.accentSoft))

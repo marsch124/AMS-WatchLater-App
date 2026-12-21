@@ -23,6 +23,13 @@ final class Store: ObservableObject {
     let readingShelf: ReadingShelf
     /// How far each article has been read (0 … 1), by card id.
     @Published private(set) var readAt: [String: Double] = [:]
+    /// When he was last at that place — of two devices, the later place wins.
+    private(set) var readStamp: [String: Date] = [:]
+    /// Where each mark made while reading was made, by card id and mark id —
+    /// kept beside the list too, so an older app cannot lose them (finding 4).
+    private var markPlaces: [String: [String: Double]] = [:]
+    /// Site-only cards looked at again this launch (finding 13).
+    private var rechecked: Set<String> = []
     /// The hidden player that fetches captions (never in a test run).
     let fetcher: TranscriptFetcher
 
@@ -66,6 +73,7 @@ final class Store: ObservableObject {
             Store.seedReading().forEach(readingShelf.write)
             readingShelf.setPosition("seed-walk", 0.4)
             readingShelf.setPosition("seed-bread", 0.75)
+            readingShelf.setMarkPlace("seed-article", mark: "seed-mark-sleep", at: 0.35)
         }
         // A test run may open on a tab and a card ("-openTab read -openItem
         // seed-article") — how the pictures for How it works are taken.
@@ -91,7 +99,7 @@ final class Store: ObservableObject {
             .appendingPathComponent("AMSWatchLater", isDirectory: true)
         let local = LibraryFile(url: support.appendingPathComponent("watchlater.json")).read()
         guard !local.live.isEmpty else { return }
-        library = file.write(local, version: Guide.appVersion)
+        take(file.write(local, version: Guide.appVersion))
         say("Moved \(local.live.count) videos into iCloud")
     }
 
@@ -157,7 +165,7 @@ final class Store: ObservableObject {
                         .init(question: "Why do cold and exercise help?", answer: "They make the body build more mitochondria.")],
             madeAt: Date().addingTimeInterval(-86_400))
         lecture.body = "Ask about insulin and sleep."
-        article.marks = [Mark(seconds: nil, text: "Deep sleep is when the day is filed away", at: 0.35)]
+        article.marks = [Mark(id: "seed-mark-sleep", seconds: nil, text: "Deep sleep is when the day is filed away", at: 0.35)]
         func read(_ id: String, _ title: String, _ site: String, _ minutes: Int, daysAgo: Double,
                   kind: ItemKind = .article) -> Video {
             var x = Video(videoId: nil, url: "https://example.com/\(id)", title: title, channel: site,
@@ -192,51 +200,127 @@ final class Store: ObservableObject {
 
     // MARK: Read later
 
-    /// The clean copy of an article: the one on file, or a fresh one made
-    /// from the page. Never waits more than 15 seconds, and always says why
-    /// when there is nothing to show.
-    func loadReading(_ v: Video) async -> ReadingLoad {
-        if let c = readingShelf.read(v.id) { return .ready(c) }
+    /// The clean copy of an article: the one on file (fetched from iCloud
+    /// first when the other device made it), or a fresh one made from the page.
+    /// The page and the making together never take more than 15 seconds, and
+    /// it always says why when there is nothing to show. `fresh`: "Make a new
+    /// copy" — the page is read again and its copy replaces the old one.
+    func loadReading(_ v: Video, fresh: Bool = false, step: @MainActor (String) -> Void = { _ in }) async -> ReadingLoad {
+        let shelf = readingShelf
+        if !fresh {
+            if let c = shelf.read(v.id) { return .ready(c) }
+            // Made on the other device and not here yet: wait for it rather
+            // than make a second one (finding 3).
+            if shelf.copyState(v.id) == .inCloud {
+                step(ReadingLoad.fromCloud)
+                if let c = await shelf.fetchCopy(v.id, seconds: 6) { return .ready(c) }
+            }
+        }
         if offline { return .trouble("There is no offline copy of this page yet, and no connection to make one.") }
+        step(fresh ? "Making a new copy of the page…" : ReadingLoad.making)
         let url = v.url, title = v.title
-        guard let html = await Store.within(15, { await YouTubeClient.shared.html(url) }) else {
+        let made: Made? = await Store.within(15) {
+            guard let html = await YouTubeClient.shared.html(url) else { return Made.noPage }
+            guard let blocks = Readability.extract(html, title: title) else { return Made.noText }
+            return Made.blocks(blocks)
+        }
+        switch made {
+        case nil, .noPage?:
             return .trouble("The page did not load — no connection, or it took longer than 15 seconds.")
-        }
-        let blocks = await Task.detached(priority: .userInitiated) { Readability.extract(html, title: title) }.value
-        guard let blocks else {
+        case .noText?:
             return .trouble("This page has no clean text to show — it may be behind a paywall, or built only with scripts.")
+        case .blocks(let blocks)?:
+            let copy = ReadingCopy(id: v.id, url: v.url, blocks: blocks)
+            // Never over a copy that is still on its way from iCloud — only
+            // when he asked for a new one.
+            if fresh || shelf.copyState(v.id) != .inCloud { shelf.write(copy) }
+            return .ready(copy)
         }
-        let copy = ReadingCopy(id: v.id, url: v.url, blocks: blocks)
-        readingShelf.write(copy)
-        return .ready(copy)
     }
 
-    func setReadingPosition(_ id: String, _ at: Double) {
+    enum Made: Sendable { case noPage, noText, blocks([ReadBlock]) }
+
+    /// The place to open at: asks iCloud for the other device's newest place
+    /// first, and keeps whichever is later (finding 2).
+    func refreshReadingPosition(_ id: String) async {
+        guard let p = await readingShelf.freshPosition(id) else { return }
+        adoptPosition(id, p)
+    }
+
+    private func adoptPosition(_ id: String, _ p: ReadingPosition) {
+        if let mine = readStamp[id], mine >= p.savedAt { return }
+        readAt[id] = p.at
+        readStamp[id] = p.savedAt
+    }
+
+    /// Kept when he moved: `savedAt` is when he was there. A place older than
+    /// one already known — here or on file — never covers it.
+    func setReadingPosition(_ id: String, _ at: Double, savedAt: Date) {
         let a = min(max(at, 0), 1)
         guard abs((readAt[id] ?? -1) - a) > 0.004 else { return }
-        readAt[id] = a
-        readingShelf.setPosition(id, a)
+        if let known = readStamp[id], known > savedAt { return }
+        let onFile = readingShelf.setPosition(id, ReadingPosition(at: a, savedAt: savedAt))
+        readAt[id] = onFile.at
+        readStamp[id] = onFile.savedAt
     }
 
-    /// The first of: the work's answer, or nil after `seconds`.
-    static func within<T: Sendable>(_ seconds: Double, _ work: @escaping @Sendable () async -> T?) async -> T? {
-        await withTaskGroup(of: T?.self) { g in
-            g.addTask { await work() }
-            g.addTask { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)); return nil }
-            let first = await g.next() ?? nil
-            g.cancelAll()
-            return first
+    /// Every place on file, the later one winning — the Read tab calls it when
+    /// it shows, so a place from the other device shows in the progress line.
+    func refreshReadingPositions() {
+        for (id, p) in readingShelf.positions() { adoptPosition(id, p) }
+    }
+
+    /// The first of: the work's answer, or nil after `seconds`. The work runs
+    /// off the main thread, and the wait ends on time even when it does not.
+    nonisolated static func within<T: Sendable>(_ seconds: Double, _ work: @escaping @Sendable () async -> T?) async -> T? {
+        let gate = Gate()
+        return await withCheckedContinuation { (cont: CheckedContinuation<T?, Never>) in
+            let timer = Task.detached {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                if gate.open() { cont.resume(returning: nil) }
+            }
+            let job = Task.detached(priority: .userInitiated) {
+                let r = await work()
+                if gate.open() { timer.cancel(); cont.resume(returning: r) }
+            }
+            Task.detached {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                job.cancel()
+            }
+        }
+    }
+
+    /// Opens once: the first of the work and the clock to arrive answers.
+    final class Gate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false
+        func open() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
+    }
+
+    // MARK: The list, as it comes in
+
+    /// Every new state of the list comes through here: places of marks made
+    /// while reading are put back, and a card that is finally gone (its
+    /// tombstone expired) takes its reading files with it (finding 14).
+    private func take(_ new: Library) {
+        let tombstones = Set(library.items.filter { $0.deletedAt != nil }.map(\.id))
+        let gone = tombstones.subtracting(new.items.map(\.id))
+        library = new.withPlaces(markPlaces)
+        for id in gone {
+            readingShelf.remove(id)
+            readAt[id] = nil; readStamp[id] = nil; markPlaces[id] = nil
         }
     }
 
     // MARK: Load & save
 
     func reload() {
-        library = file.read()
+        markPlaces = readingShelf.allMarkPlaces()
+        take(file.read())
         transcripts = transcriptShelf.all()
-        readAt = readingShelf.positions()
+        refreshReadingPositions()
         drainInbox()
-        Task { await resolveBare(); await fetchThumbs() }
+        Task { await resolveBare(); await recheckSiteOnly(); await fetchThumbs() }
         lookForTranscripts()
     }
 
@@ -279,7 +363,7 @@ final class Store: ObservableObject {
     private func commit(_ change: (inout Library) -> Void) {
         var lib = library
         change(&lib)
-        library = file.write(lib, version: Guide.appVersion)
+        take(file.write(lib, version: Guide.appVersion))
     }
 
     private func stamp(_ id: String, _ change: (inout Video) -> Void) {
@@ -333,9 +417,9 @@ final class Store: ObservableObject {
         // A file another device wrote may only be a placeholder here yet.
         try? FileManager.default.startDownloadingUbiquitousItem(at: file.url)
         let fresh = file.read()
-        if fresh != library {
-            library = fresh
-            Task { await resolveBare(); await fetchThumbs() }
+        if fresh.withPlaces(markPlaces) != library {
+            take(fresh)
+            Task { await resolveBare(); await recheckSiteOnly(); await fetchThumbs() }
         }
     }
 
@@ -447,6 +531,27 @@ final class Store: ObservableObject {
         }
     }
 
+    /// A page saved while it could not be read keeps only the site's name as
+    /// its title and "page" as its kind, so it lands in Read whatever it is.
+    /// Once a launch, while online, such a card is looked at again; a page
+    /// that answers sets its title and kind right, once (finding 13).
+    func recheckSiteOnly() async {
+        guard !offline else { return }
+        let waiting = library.items.filter { v in
+            v.deletedAt == nil && v.videoId == nil && v.kind == .page && v.checkedAt == nil
+                && !rechecked.contains(v.id) && (v.title == v.url || v.title == Page.host(of: v.url))
+        }
+        for v in waiting {
+            rechecked.insert(v.id)
+            guard let m = await YouTubeClient.shared.page(v.url), m.title != nil else { continue }
+            stamp(v.id) { item in
+                guard item.title == v.title else { return }   // he renamed it meanwhile
+                self.apply(m, to: &item)
+                item.checkedAt = Date()
+            }
+        }
+    }
+
     func fetchThumbs() async {
         guard !offline else { return }
         for item in library.live where !Thumbs.have(item.thumbKey) && item.thumbnailURL != nil {
@@ -539,7 +644,12 @@ final class Store: ObservableObject {
     func addMark(to id: String, seconds: Int?, text: String, at: Double? = nil) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty || seconds != nil else { return }
-        stamp(id) { $0.marks.append(Mark(seconds: seconds, text: t, at: at)) }
+        let m = Mark(seconds: seconds, text: t, at: at)
+        if let at {
+            markPlaces[id, default: [:]][m.id] = at
+            readingShelf.setMarkPlace(id, mark: m.id, at: at)
+        }
+        stamp(id) { $0.marks.append(m) }
     }
 
     func updateMark(in id: String, _ mark: Mark) {

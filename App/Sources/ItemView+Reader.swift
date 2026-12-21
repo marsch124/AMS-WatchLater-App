@@ -10,43 +10,97 @@ import WatchLaterCore
 
 /// The clean copy, while it is being made, or why there is none.
 enum ReadingLoad: Equatable {
-    case loading
+    /// What it is doing now, said beside the spinner.
+    case loading(String)
     case ready(ReadingCopy)
     case trouble(String)
+
+    static let making = "Making a clean copy of the page…"
+    static let fromCloud = "The copy is coming from iCloud…"
 
     var copy: ReadingCopy? { if case .ready(let c) = self { return c }; return nil }
 }
 
 /// How far down the text he is. Changes with every scroll, so it is kept out
 /// of the page's own state — only the small views that show it redraw.
+///
+/// One measure everywhere (0.11 review, finding 1): the block at the top of the
+/// screen and how far down it the top is, as a share of the letters
+/// (`ReadingCopy.place`). The saved place, the way back to it, a mark's place
+/// and a jump to a mark all use it. After the page puts him back somewhere, the
+/// place stays exactly as it was until he scrolls away — so opening and closing
+/// never moves it.
 final class ReadTracker: ObservableObject {
     @Published private(set) var percent = 0
-    /// 0 … 1: the share of the text above the top of the screen.
+    /// 0 … 1: the place in the text.
     private(set) var at: Double = 0
-    /// Moved since the page opened (by him, or by coming back to his place).
+    /// There is a place worth keeping: he scrolled, or the page put him back.
     private(set) var moved = false
-    private var firstTop: CGFloat?
+    /// When he was last at this place (a place put back keeps its own date).
+    private(set) var movedAt = Date.distantPast
+    private var copy: ReadingCopy?
+    /// Where the text sat once laid out or put back; until he scrolls away from it the place stays.
+    private var settled: (block: Int, y: CGFloat)?
+    /// Until then the text is still settling (the sheet sliding up, the jump
+    /// landing, lazy rows measuring themselves): the baseline follows it, and
+    /// nothing counts as his scrolling.
+    private var calmUntil: Date?
+    private var live = false
+    /// The copy this layout's scroll view has been placed for (a new layout or a new copy places again).
+    private(set) var placedFor: Date?
 
-    func update(text r: CGRect, viewport: CGFloat) {
-        guard r.height > 1, viewport > 1 else { return }
-        if firstTop == nil { firstTop = r.minY }
-        var a = Double(-r.minY / r.height)
-        // The end of the text is on screen and he has scrolled: read to the end.
-        if r.maxY <= viewport + 8, r.minY < (firstTop ?? 0) - 20 { a = 1 }
-        a = min(max(a, 0), 1)
-        if abs(a - at) > 0.0005 { moved = moved || r.minY < (firstTop ?? 0) - 4; at = a }
-        let p = Int((a * 100).rounded())
-        if p != percent { percent = p }
+    func use(_ c: ReadingCopy) { copy = c; placedFor = c.fetchedAt }
+
+    /// A new scroll view (the Mac window crossed the wide size, the iPad turned):
+    /// it will be placed again, from the live place.
+    func relayout() { placedFor = nil; settled = nil; calmUntil = nil; live = false }
+
+    static let settling: TimeInterval = 0.8
+
+    /// The page brought him to `a` (his saved place, a mark, a new layout).
+    /// `when`: the date of that place — now, when he chose it.
+    func putBack(at a: Double, block: Int, when: Date) {
+        set(a); moved = true; movedAt = when
+        settled = nil; live = false; calmUntil = Date().addingTimeInterval(ReadTracker.settling)
     }
 
-    func start(at a: Double) { at = a; percent = Int((a * 100).rounded()); moved = true }
+    /// A fresh page with no place yet: wait for him to scroll.
+    func fresh() { settled = nil; live = false; calmUntil = Date().addingTimeInterval(ReadTracker.settling) }
+
+    /// `frames`: block index → frame in the scroll view (0 = the top of what is on screen).
+    func update(frames: [Int: CGRect], viewport: CGFloat) {
+        guard let copy, viewport > 1, !frames.isEmpty else { return }
+        let keys = frames.keys.sorted()
+        guard let top = keys.first(where: { frames[$0]!.maxY > 0.5 }) ?? keys.last, let r = frames[top] else { return }
+        if let c = calmUntil {
+            if Date() < c { settled = (top, r.minY); return }
+            calmUntil = nil
+        }
+        guard let base = settled else { settled = (top, r.minY); return }
+        if !live {
+            guard base.block != top || abs(base.y - r.minY) > 12 else { return }
+            live = true
+        }
+        var a = copy.place(block: top, fraction: r.height > 1 ? Double(-r.minY / r.height) : 0)
+        // The end of the text is on screen: read to the end.
+        if let last = frames[copy.blocks.count - 1], last.maxY <= viewport + 8 { a = 1 }
+        moved = true
+        movedAt = Date()
+        set(a)
+    }
+
+    private func set(_ a: Double) {
+        at = min(max(a, 0), 1)
+        let p = Int((at * 100).rounded())
+        if p != percent { percent = p }
+    }
 }
 
-struct TextFrameKey: PreferenceKey {
-    static var defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let n = nextValue()
-        if n != .zero { value = n }
+/// Each block's frame in the reading scroll view, for the blocks laid out now.
+struct BlockFramesKey: PreferenceKey {
+    static var defaultValue: [Int: CGRect] = [:]
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue()) { $1 }
     }
 }
 
@@ -118,9 +172,8 @@ extension ItemView {
                 }
                 .coordinateSpace(name: "reader")
                 .scrollDismissesKeyboard(.interactively)
-                .onPreferenceChange(TextFrameKey.self) { tracker.update(text: $0, viewport: outer.size.height) }
-                .modifier(ReaderPlace(copy: reading.copy, start: store.readAt[itemID], jumpTo: $jumpTo,
-                                      tracker: tracker, proxy: proxy))
+                .modifier(ReaderPlace(copy: reading.copy, start: readingStart, jumpTo: $jumpTo,
+                                      tracker: tracker, proxy: proxy, viewport: outer.size.height))
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { readerBar(v) }
@@ -146,9 +199,8 @@ extension ItemView {
                             .frame(maxWidth: .infinity)
                         }
                         .coordinateSpace(name: "reader")
-                        .onPreferenceChange(TextFrameKey.self) { tracker.update(text: $0, viewport: outer.size.height) }
-                        .modifier(ReaderPlace(copy: reading.copy, start: store.readAt[itemID], jumpTo: $jumpTo,
-                                              tracker: tracker, proxy: proxy))
+                        .modifier(ReaderPlace(copy: reading.copy, start: readingStart, jumpTo: $jumpTo,
+                                              tracker: tracker, proxy: proxy, viewport: outer.size.height))
                     }
                 }
                 Rectangle().fill(Paper.line).frame(width: 1)
@@ -179,12 +231,24 @@ extension ItemView {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("wl-item-title")
             Text(readerMeta(v)).font(.subheadline).foregroundStyle(Paper.inkSoft)
-            if reading.copy != nil, let u = v.watchURL {
-                Button { openURL(u) } label: {
-                    Text("Open the page").font(.subheadline.weight(.semibold)).foregroundStyle(Paper.accent)
+            if reading.copy != nil {
+                HStack(spacing: 18) {
+                    if let u = v.watchURL {
+                        Button { openURL(u) } label: {
+                            Text("Open the page").font(.subheadline.weight(.semibold)).foregroundStyle(Paper.accent)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("wl-reader-original")
+                    }
+                    // A bad first copy (a paywall teaser, a consent page) is not kept forever.
+                    if !store.offline {
+                        Button { Task { await makeNewCopy(v) } } label: {
+                            Text("Make a new copy").font(.subheadline.weight(.semibold)).foregroundStyle(Paper.accent)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("wl-reader-recopy")
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("wl-reader-original")
             }
         }
     }
@@ -202,10 +266,10 @@ extension ItemView {
     @ViewBuilder
     func readerText(_ v: Video) -> some View {
         switch reading {
-        case .loading:
+        case .loading(let doing):
             HStack(spacing: 10) {
                 ProgressView()
-                Text("Making a clean copy of the page…").font(.body).foregroundStyle(Paper.inkSoft)
+                Text(doing).font(.body).foregroundStyle(Paper.inkSoft)
             }
             .padding(.vertical, 20)
             .accessibilityIdentifier("wl-reader-loading")
@@ -226,15 +290,18 @@ extension ItemView {
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(CardFrame())
         case .ready(let copy):
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(Array(copy.blocks.enumerated()), id: \.offset) { i, b in
-                    ReadBlockView(block: b).id("rb-\(i)")
+            // Drawn lazily, so a huge page does not lay out all at once (finding 9);
+            // each block says where it is, for the place in the text.
+            LazyVStack(alignment: .leading, spacing: 14) {
+                ForEach(ReadRowItem.rows(copy)) { row in
+                    ReadBlockView(block: row.block)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(GeometryReader { g in
+                            Color.clear.preference(key: BlockFramesKey.self, value: [row.index: g.frame(in: .named("reader"))])
+                        })
                 }
             }
             .textSelection(.enabled)
-            .background(GeometryReader { g in
-                Color.clear.preference(key: TextFrameKey.self, value: g.frame(in: .named("reader")))
-            })
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("wl-reader-text")
         }
@@ -311,39 +378,89 @@ extension ItemView {
     func loadReadingIfNeeded() async {
         guard let v = item, v.kind.isReading else { return }
         if reading.copy != nil { return }
-        reading = .loading
-        reading = await store.loadReading(v)
+        reading = .loading(ReadingLoad.making)
+        // The other device's newest place first, so the text opens there (finding 2).
+        await store.refreshReadingPosition(v.id)
+        readingStart = store.readAt[v.id]
+        reading = await store.loadReading(v) { reading = .loading($0) }
+    }
+
+    /// "Make a new copy": the page is read again and replaces the copy. He
+    /// stays at his place — the same share of the text (finding 7). When the
+    /// page cannot be read, the old copy stays and the toast says why.
+    func makeNewCopy(_ v: Video) async {
+        guard let old = reading.copy else { return }
+        keepReadingPosition()
+        reading = .loading("Making a new copy of the page…")
+        let made = await store.loadReading(v, fresh: true)
+        if case .trouble(let why) = made {
+            reading = .ready(old)
+            store.say("The old copy stays. " + why)
+        } else {
+            reading = made
+            store.say("New copy made")
+        }
     }
 
     /// Kept when the page closes, the app goes to the background, or he is done.
     func keepReadingPosition() {
         guard let v = item, v.kind.isReading, reading.copy != nil, tracker.moved else { return }
-        store.setReadingPosition(v.id, tracker.at)
+        store.setReadingPosition(v.id, tracker.at, savedAt: tracker.movedAt)
     }
 }
 
-/// Comes back to where he left off once the text is there, and goes to a
-/// mark's place when its "at 40 %" is tapped.
+/// One block of the copy with its place in it — the row's identity is what
+/// a jump scrolls to.
+struct ReadRowItem: Identifiable {
+    let index: Int
+    let block: ReadBlock
+    var id: String { ReadRowItem.id(index) }
+    static func id(_ i: Int) -> String { "rb-\(i)" }
+    static func rows(_ c: ReadingCopy) -> [ReadRowItem] { c.blocks.enumerated().map { ReadRowItem(index: $0.offset, block: $0.element) } }
+}
+
+/// Comes back to where he left off once the text is laid out (not after a
+/// guessed pause), goes to a mark's place when its "at 40 %" is tapped, and
+/// after a new layout or a new copy goes back to where he was just now.
 private struct ReaderPlace: ViewModifier {
     let copy: ReadingCopy?
+    /// His saved place when the page opened.
     let start: Double?
     @Binding var jumpTo: Double?
     let tracker: ReadTracker
     let proxy: ScrollViewProxy
+    let viewport: CGFloat
 
     func body(content: Content) -> some View {
         content
-            .task(id: copy?.id) {
-                guard let copy, let s = start, s > 0.01 else { return }
-                try? await Task.sleep(nanoseconds: 250_000_000)
-                proxy.scrollTo("rb-\(copy.block(at: s))", anchor: .top)
-                tracker.start(at: s)
+            .onAppear { tracker.relayout() }
+            .onPreferenceChange(BlockFramesKey.self) { frames in
+                guard let copy, !frames.isEmpty else { return }
+                if tracker.placedFor != copy.fetchedAt {
+                    place(copy)
+                } else {
+                    tracker.update(frames: frames, viewport: viewport)
+                }
             }
             .onChange(of: jumpTo) { _, j in
                 guard let j, let copy else { return }
-                withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("rb-\(copy.block(at: j))", anchor: .top) }
+                let i = copy.block(at: j)
+                tracker.putBack(at: j, block: i, when: Date())
+                withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo(ReadRowItem.id(i), anchor: .top) }
                 jumpTo = nil
             }
+    }
+
+    /// The text is laid out: put him where he was — the live place once he has
+    /// one (a new layout, a new copy), else the place saved when the page opened.
+    private func place(_ copy: ReadingCopy) {
+        let s = tracker.moved ? tracker.at : (start ?? 0)
+        let when = tracker.moved ? tracker.movedAt : .distantPast
+        tracker.use(copy)
+        guard s > 0.01 else { tracker.fresh(); return }
+        let i = copy.block(at: s)
+        tracker.putBack(at: s, block: i, when: when)
+        DispatchQueue.main.async { proxy.scrollTo(ReadRowItem.id(i), anchor: .top) }
     }
 }
 

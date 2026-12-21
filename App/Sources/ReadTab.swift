@@ -43,7 +43,11 @@ struct ReadTab: View {
         .sheet(isPresented: $adding) {
             AddSheet().environment(\.theme, .read).tint(TabTheme.read.accent)
         }
-        .onAppear { if let id = store.takeLaunchOpen() { opened = OpenItem(id: id) } }
+        .onAppear {
+            // Places kept on the other device show in the progress lines.
+            store.refreshReadingPositions()
+            if let id = store.takeLaunchOpen() { opened = OpenItem(id: id) }
+        }
     }
 
     private var addButton: some View {
