@@ -475,9 +475,10 @@ function readHTML() {
   const every = openList().filter(v => !isTimed(v)).sort((a, b) => a.saved - b.saved);
   // 0.12: the time comes from the clean copy (v.min); Under 5 min keeps copies of 5 min or less.
   const all = S.shortRead ? every.filter(v => v.min && v.min <= 5) : every;
-  const mins = all.reduce((a, v) => a + (v.min || 0), 0);
+  // Minutes beside the heading only when every article has its copy.
+  const mins = all.length && all.every(v => v.min) ? all.reduce((a, v) => a + v.min, 0) : 0;
   return `<div class="scr"><div class="wl-ttl"><h1>Read</h1><span>${all.length}${mins ? DOT + mins + ' min' : ''}</span></div>
-  ${every.length ? `<div class="wl-flow">${pill('All', !S.shortRead, 'read-all', null, 'read-all')}${pill('Under 5 min', S.shortRead, 'read-short', null, 'read-short')}</div>` : ''}
+  ${every.length ? `<div class="wl-flow">${pill('All', !S.shortRead, 'read-all', null, 'read-all')}${pill('5 min or less', S.shortRead, 'read-short', null, 'read-short')}</div>` : ''}
   ${all.length ? all.map(readRow).join('') : every.length ? `<div class="wl-empty"><b>No short reads yet — copies are still being made</b>All shows every article.</div>` : `<div class="wl-empty">${ico('doc', 44).replace('class="g"', 'class="g" style="color:var(--ac)"')}<b>Nothing to read.</b>Share an article to WatchLater, or paste its link with Add. It waits here, with a clean copy to read.</div>`}
   <div style="height:56px"></div></div>
   <button class="wl-add" data-act="add-open" data-t="read-add">${ico('plus', 20)}Add</button>`;
@@ -582,7 +583,7 @@ function readBar(v) {
   return `<div style="height:24px"></div><div class="wl-rbar" data-t="read-bar">${v.nocopy ? '' : readLine(p, null, true)}
   ${S.keeping ? `<div class="wl-ln" style="margin-top:8px"><input class="tx" data-in="mtext" data-t="keep-text" placeholder="A quote, or what you think" value="${esc(S.mtext)}"><button class="wl-go" data-act="mark-add" data-t="keep-save">Keep</button></div>
     <div class="wl-row2" style="justify-content:space-between"><span class="wl-sm" style="font-size:13px">${v.nocopy ? '' : 'Kept at ' + Math.round((S.quoteAt ?? p) * 100) + ' % of the text'}</span><button class="wl-orig" style="margin:0" data-act="keep-cancel">Cancel</button></div>`
-  : `<div class="wl-row2" style="justify-content:space-between;margin-top:8px"><button class="wl-q" data-act="keep-open" data-t="keep-thought" style="display:flex;gap:6px;align-items:center">${ico('pen', 16)}Keep a thought</button><button class="wl-go" data-act="item-done" data-id="${v.id}" data-t="read-done">Done reading</button></div>`}</div>`;
+  : `${v.nocopy ? '' : '<div class="wl-sm" style="font-size:13px;margin-top:6px">Or hold a paragraph to quote it</div>'}<div class="wl-row2" style="justify-content:space-between;margin-top:8px"><button class="wl-q" data-act="keep-open" data-t="keep-thought" style="display:flex;gap:6px;align-items:center">${ico('pen', 16)}Keep a thought</button><button class="wl-go" data-act="item-done" data-id="${v.id}" data-t="read-done">Done reading</button></div>`}</div>`;
 }
 
 /* ---------- Sheets and the pretend share ---------- */
@@ -692,7 +693,7 @@ function act(a, id, el) {
       // Where the paragraph starts, as a share of the letters (the app's measure).
       const len = blocks.map(b => Math.max(1, b[1].length)), tot = len.reduce((a, b) => a + b, 0);
       S.quoteAt = len.slice(0, i).reduce((a, b) => a + b, 0) / tot;
-      S.mtext = '“' + blocks[i][1] + '”'; S.keeping = true; renderStage(); emit('quote', i); break; }
+      const q = '“' + blocks[i][1] + '”'; S.mtext = S.mtext.trim() ? S.mtext.trim() + '\n' + q : q; S.keeping = true; renderStage(); emit('quote', i); break; }
     case 'pick': { const i = S.picked.indexOf(id); if (i >= 0) S.picked.splice(i, 1); else S.picked.push(id); renderStage(); emit('pick', i < 0); break; }
     case 'guide-open': S.guide = 1; renderStage(); emit('guide-open'); break;
     case 'guide-big': S.guide = 2; renderStage(); emit('guide-big'); break;
@@ -779,8 +780,8 @@ const LESSONS = [
   ]},
   { title: 'Read later', icon: 'doc', steps: [
     { kind: 'try', head: 'Open Read', text: 'Tap "Read" in the tab bar.', target: 'tab-read', setup: () => set({}), wait: 'tab', when: d => d === 'read', ok: 'Read turns indigo. Articles and pages wait here; Watch keeps videos and podcasts.' },
-    { kind: 'look', head: 'An article waiting', text: 'Each row shows the picture, the title, the site and, once its clean copy is made, the minutes it takes to read ("4 min"). The app makes that copy by itself soon after you save, one at a time, while it is open; without a copy the row shows no time. The thin line and "40 % read" show how far you got. "1 kept" says you kept one thought from it. The number on the Read tab is how many articles wait.', target: 'read-c', setup: () => set({ tab: 'read' }) },
-    { kind: 'try', head: 'Short reads', text: 'Tap "Under 5 min".', target: 'read-short', setup: () => set({ tab: 'read' }), wait: 'read-short', ok: 'Only the articles whose clean copy takes five minutes or less stay. "The case for slow mornings" has no copy yet, so it has no time and is left out. "All" shows every article again.' },
+    { kind: 'look', head: 'An article waiting', text: 'Each row shows the picture, the title, the site and, once its clean copy is made, the minutes it takes to read ("4 min"). The app makes that copy by itself soon after you save, one at a time, on Wi-Fi, while it is open; without a copy the row shows no time. The minutes beside "Read" show only once every article has its copy. The thin line and "40 % read" show how far you got. "1 kept" says you kept one thought from it. The number on the Read tab is how many articles wait.', target: 'read-c', setup: () => set({ tab: 'read' }) },
+    { kind: 'try', head: 'Short reads', text: 'Tap "5 min or less".', target: 'read-short', setup: () => set({ tab: 'read' }), wait: 'read-short', ok: 'Only the articles whose clean copy takes five minutes or less stay. "The case for slow mornings" has no copy yet, so it has no time and is left out. "All" shows every article again.' },
     { kind: 'try', head: 'Open it', text: 'Tap "Why we sleep badly in hotels".', target: 'read-c', setup: () => set({ tab: 'read' }), wait: 'open-item', ok: 'It opens as a clean page: only the words, no adverts or menus. The app keeps this copy, so it reads without internet, and it opens where you stopped.' },
     { kind: 'try', head: 'Back to a thought', text: 'Under the text, tap "at 35 %" beside your thought.', target: 'mark-at-0', setup: () => set({ tab: 'read', item: 'c' }), wait: 'goto', ok: 'The page scrolls back to the spot where you kept it. Thoughts are listed in the order they come in the text.' },
     { kind: 'try', head: 'Keep a thought', text: 'Tap "Keep a thought" at the bottom, then "Keep".', target: 'keep-thought', setup: () => set({ tab: 'read', item: 'c', mtext: 'Book two nights when it matters' }), on: { 'keep-open': 'keep-save' }, wait: 'marked', ok: 'The thought is kept with your place: "at 40 %". The message says "Kept at 40 %".' },
