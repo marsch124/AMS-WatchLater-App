@@ -34,7 +34,9 @@ His ask (21 Dec 2026): "add read later somehow", with AMS Reading Companion in m
 - The page is fetched (`YouTubeClient.html`) and must arrive within **15 seconds** (`Store.within(15, …)`); the extraction runs off the main thread.
 - The extractor (`Readability.extract`, Core): takes `<article>` (the one with the most paragraph text), else `<main>`, else the element holding the densest run of paragraphs. Leaves out whole elements that are never the article — nav, footer, aside, form, button, header, figure, menu, dialog, pictures, video, audio …; roles navigation, banner, complementary, contentinfo, dialog, menu; class or id words such as comment, share, related, promo, advert, newsletter, cookie, sidebar, paywall, sponsored, byline — and short furniture lines ("subscribe", "sign up", "continue reading", "skip to content" …). Keeps headings h1–h6, paragraphs, quotes, list items (numbered in an ordered list), line breaks. Decodes `&amp;`, numeric and the common named entities. Drops a first heading that only repeats the card's title. Fewer than **60 words** = no clean text.
 - **Where it is kept**: a folder `Reading/` beside the list — in the app's iCloud container (`Documents/Reading/`), or in Application Support without iCloud. One file per card: `<card id>.json` (`ReadingCopy`: id, url, blocks of kind heading / paragraph / item / quote with text, level and number, fetchedAt). Never inside `watchlater.json`, so a long article does not grow the shared list, and iCloud brings the copy to the other device the way it brings transcripts.
-- A copy is not made again once it is there (not refreshed when the page changes).
+- A copy is not made again once it is there (not refreshed when the page changes) — unless he asks: **Make a new copy** (`wl-reader-recopy`), a text button beside "Open the page" under the title, shown only with a copy and online. It fetches the page again; the old copy is replaced only when the new one works. If it fails, the old copy stays and a message says why.
+- A copy made on the other device is fetched from iCloud, never overwritten by a second copy: while it is still downloading, the page says "The copy is coming from iCloud…" (`wl-reader-loading`) for up to 6 s, then makes its own.
+- The place and the marks' places travel too: opening the page asks iCloud for a fresh place file and reads it coordinated; the later `savedAt` wins, an older place never covers a newer one. Mark places are also kept in `Reading/<card id>.marks.json` and put back if an older app dropped them. So the reading place follows him between iPhone and Mac.
 
 ### When there is no copy (the fallback)
 One sentence, the card's summary if it has one, and a full-colour **Open the page** (`wl-reader-open`) that opens the original in the browser (Safari). The sentences (`wl-reader-trouble`):
@@ -51,7 +53,7 @@ Without a copy, Keep a thought still works; the thought has no place.
 - On opening, after 0.25 s the page scrolls to the block that holds that place. A place counts letters, not lines (`ReadingCopy.starts`, `block(at:)`), so a place saved on the iPhone lands on the same words on the Mac, whose lines are much longer.
 
 ### Kept thoughts (marks with a place)
-- `Mark.at`: where in the text the thought was kept, 0 … 1, optional. Shown as "at 35 %" (`Mark.positionLabel`, rounded) in a capsule with a page mark, in the tab's soft colour (`wl-mark-at-<index>`). Tap it: the page scrolls (0.3 s) to the block at that place.
+- `Mark.at`: where in the text the thought was kept, 0 … 1, optional. Shown as "at 35 %" (`Mark.positionLabel`, rounded) as plain words in a capsule (no page sign — that sign means "article" elsewhere), in the tab's soft colour (`wl-mark-at-<index>`). Tap it: the page scrolls (0.3 s) to the block at that place.
 - iPhone: Keep a thought takes the place when the field opens; the one-line field "A quote, or what you think" (`wl-reader-keep-text`), Keep (`wl-reader-keep-save`, or Return), "Kept at N % of the text", Cancel (`wl-reader-keep-cancel`, Escape on a keyboard). Empty: "Write the quote or the thought first." The message says "Kept at 35 %" ("Kept" when there was no copy).
 - Mac: "Keep a quote or a thought" takes the place the text is at when the thought is added.
 - Order: marks with a time by time; marks without one by place when both have a place, otherwise by when they were written.
@@ -70,7 +72,7 @@ Without a copy, Keep a thought still works; the thought has no place.
 - Core: `ReadingTests` (extractor, old and new marks). UI test 12 `testReadTabOpensAnArticle`: an article is not on Watch, Read opens, the article opens as clean text with its thought "at …" and Done reading.
 - Demo data for test runs only (`-uiTesting -seed`): three invented articles with clean copies ("Why we sleep, in eight minutes" with one thought at 35 %, "The quiet power of a morning walk" read 40 %, "How bread rises" read 75 %) and one page ("A cabin at the edge of the map").
 - How it works: a part "Read: articles and pages" with the picture `read` — two parts stacked with a torn edge: the Read list (1 a row, 2 the progress line) and the end of an article (3 the clean text, 4 "at 35 %", 5 Keep a thought, 6 Done reading). Watch, Card, Library, Topics and On the Mac lines updated. `testGuidePictures` takes it (`read` and `read~2`). How it works now has 16 parts (9 with a picture). The Watch picture's card is lifted by a measured slow drag (Watch got shorter); after a re-cut, two circles are set by hand in `guide-marks.json`: card 4 left of the length badge, learn 1 at the summary's left edge. A night shot whose scroll differs from the day shot must be lined up before `tools/guide-pictures.py` (it cuts both with the day's numbers).
-- Signs in this app: 20 (was 16) — new: "2 kept", the progress line with "40 % read", "at 35 %", indigo Read; the tab colours sign lists six.
+- Signs in this app: 20 (was 16) — new: "2 kept", the progress line with "40 % read", "at 35 %" (plain words, no page sign), indigo Read; the tab colours sign lists six.
 
 ## Version 0.10 (15 Dec 2026)
 
@@ -206,3 +208,8 @@ A video that has waited three months without being kept gets an amber edge and t
 ### Your data
 
 Settings shows where the list lives, imports the old app's watchlater.json, and writes a backup wherever you choose. Nothing about your list ever leaves your devices and your iCloud.
+
+## 0.11 fix round (review of 21 Dec)
+- Settings › Your data shows two named figures instead of one "Waiting": **To watch** (`wl-set-waiting`: count · total time of the open videos and podcasts, with the Watch sign) and **To read** (`wl-set-reading`: count · minutes of the open articles, with the Read sign).
+- The kept thought's badge reads "at 35 %" in plain words.
+- The Read picture (`read`, `read~2`) and the Settings picture were taken again for these; circles 4 and 5 sit on the badge and Keep as before. "Make a new copy" is above the cut of the picture, so it has a line, not a number.

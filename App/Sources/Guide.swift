@@ -34,7 +34,7 @@ enum Guide {
                     "Tap an article and it opens as a clean reading page: only the words, headings, lists and quotes, in comfortable lines — no adverts, menus or pop-ups.",
                     "The first time, the app makes this clean copy from the page (it says “Making a clean copy of the page…”). After that the copy is kept, so the article opens without internet — on the other device too.",
                     "The page remembers where you stopped. Close it, switch to another app or put the phone away, and next time it opens at the same spot — on the iPhone and on the Mac.",
-                    "Keep a thought: at the bottom of the page, write a quote or what you think and press Keep. It remembers where in the text you were, shown as “at 35 %”. Tap “at 35 %” later and the page scrolls back to that spot.",
+                    "Keep a thought: at the bottom of the page, write a quote or what you think and press Keep. It remembers where in the text you were, shown as “at 35 %” (just those words). Tap “at 35 %” later and the page scrolls back to that spot.",
                     "The thoughts you kept are listed under the text, in the order they come in the article. Rows in Read and in the Library say how many: “2 kept” (videos still say “2 marks”).",
                     "Done reading — the full-colour button at the bottom of the page — moves the article to the Library with everything you kept.",
                     "In the Library, Unread now sends an article back to Read; before, it went to Watch. The message says “Unread — back on Read”, and Undo puts it back in the Library.",
@@ -44,6 +44,10 @@ enum Guide {
                     "On the Mac, a wide window shows the text on the left, never wider than a comfortable line, with Done reading, Keep a quote or a thought, your notes and tags in a column on the right.",
                     "How it works: a new part, Read, with a picture (day and night); Watch now says six tabs and that articles are in Read; Library says Unread sends an article back to Read; Topics says how cards are linked (Connected).",
                     "Signs in this app: four new signs — the indigo colour of Read, the reading line with “% read”, “at 35 %” on a kept thought, and “2 kept”. 20 signs in all; before, 16.",
+                    "Make a new copy: under the title of an article there is now “Make a new copy” (next to “Open the page”). Use it when the first copy was only a teaser or a cookie page. If the new copy fails, the old one stays and a message says why.",
+                    "On a second device the copy is not made again: while it comes from iCloud, the page says “The copy is coming from iCloud…” for a few seconds.",
+                    "Where you stopped, and where you kept a thought, now follow you between iPhone and Mac, and opening and closing a page no longer moves the place. Articles on pages with oddly named parts, Swedish letters and very long pages are read properly too.",
+                    "Settings › Your data now shows two lines, To watch and To read, each with its tab's sign and its own count and time. Before, one line “Waiting” mixed videos and articles.",
                     "Fixed: an old guide text still said linking cards to each other would come in a later version. It has been here since 0.5 (Connected), and How it works now says so under Topics.",
                 ]),
         Release(version: "0.10", date: "2026-12-15",
@@ -212,6 +216,7 @@ enum Guide {
             N(6, "Done reading moves the article to the Library."),
             L("The page opens where you stopped, on the iPhone and on the Mac."),
             L("No clean copy? One sentence says why, and Open the page opens it in Safari."),
+            L("Under the title, Make a new copy fetches the page again; if it fails, the old copy stays."),
         ]),
         GuidePart(tab: .library, title: "Learn", picture: "learn", lines: [
             N(1, "Summarise makes a short summary, key points and questions — on your device, from what was said."),
@@ -237,7 +242,7 @@ enum Guide {
             L("Save this search keeps it as a chip at the top, on both devices."),
         ]),
         GuidePart(tab: .settings, title: "Settings", picture: "settings", lines: [
-            N(1, "Your data: where the list lives, Import, and Back up now."),
+            N(1, "Your data: where the list lives, To watch and To read, Import, and Back up now."),
             N(2, "Obsidian and other apps: choose your vault once, then Export to Obsidian."),
             L("About, at the bottom: this guide, and What's new with the version."),
         ]),
@@ -321,9 +326,8 @@ enum Guide {
                       ProgressLine(value: 0.4).frame(width: 44)
                       Text("40 % read").font(.footnote).foregroundStyle(TabTheme.read.ink)
                   }.environment(\.theme, .read))),
-        GuideSign(id: "place", meaning: "Where in the text you kept a thought; tap it to go back there.",
+        GuideSign(id: "place", meaning: "Where in the text you kept a thought, in plain words; tap it to go back there.",
                   mark: AnyView(HStack(spacing: 5) {
-                      PageMark(size: 14, weight: 1.6)
                       Text("at 35 %").font(Type.badge)
                   }
                   .foregroundStyle(TabTheme.read.ink)
