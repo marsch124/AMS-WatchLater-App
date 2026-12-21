@@ -285,6 +285,22 @@ final class WatchLaterUITests: XCTestCase {
         XCTAssertTrue(waitFor(app, "wl-tick-seed-seedfour000"), "and waits on Watch again, unwatched")
     }
 
+    /// Test 12 (0.11) — Read later: articles wait in Read, not on Watch, and
+    /// one opens as a clean reading page with its own main button.
+    func testReadTabOpensAnArticle() {
+        let app = launch(seeded: true)
+        XCTAssertTrue(waitFor(app, "wl-open-seed-seedfour000"), "Watch shows what plays")
+        XCTAssertTrue(absent(app, "wl-open-seed-article"), "an article is not on Watch")
+        tap(app, "tab-read")
+        XCTAssertTrue(waitFor(app, "wl-screen-read"), "the Read tab opens")
+        tap(app, "wl-open-seed-article")
+        XCTAssertTrue(waitFor(app, "wl-reader-text"), "the article opens as clean text")
+        XCTAssertTrue(waitFor(app, "wl-mark-at-0"), "and the thought kept at its place in the text")
+        #if os(iOS)
+        XCTAssertTrue(waitFor(app, "wl-reader-done"), "and Done reading at hand")
+        #endif
+    }
+
     /// Test 11 (0.10) — How it works is a picture guide: parts with pictures that
     /// open bigger, and "Signs in this app" at the end. Found by identifiers only.
     func testHowItWorksShowsPicturesAndSigns() {

@@ -17,6 +17,9 @@ public enum ItemKind: String, Codable, CaseIterable, Identifiable {
 
     /// Videos and podcasts play; a mark on them remembers a moment.
     public var isTimed: Bool { self == .video || self == .podcast }
+
+    /// Articles and pages are read (0.11: they live in the Read tab).
+    public var isReading: Bool { !isTimed }
 }
 
 /// A moment worth keeping: "at 12:34 — the bit about sleep". On an article or
@@ -30,12 +33,17 @@ public struct Mark: Codable, Identifiable, Equatable, Hashable {
     // the widening gaps it is (see `Review`). Absent in older files.
     public var reviewedAt: Date?
     public var reviewStep: Int?
+    // Since 0.11 — Read later: where in an article the mark was made, as a
+    // share of the text (0 … 1, shown "at 40 %"). Absent in older files, and on
+    // anything that plays.
+    public var at: Double?
 
-    public init(id: String = Video.newID(), seconds: Int?, text: String, createdAt: Date = Date()) {
+    public init(id: String = Video.newID(), seconds: Int?, text: String, createdAt: Date = Date(), at: Double? = nil) {
         self.id = id
         self.seconds = seconds
         self.text = text
         self.createdAt = createdAt
+        self.at = at
     }
 }
 
@@ -199,7 +207,10 @@ public struct Video: Codable, Identifiable, Equatable, Hashable {
             case let (x?, y?): return x == y ? a.createdAt < b.createdAt : x < y
             case (.some, .none): return true
             case (.none, .some): return false
-            case (.none, .none): return a.createdAt < b.createdAt
+            case (.none, .none):
+                // Marks made while reading follow the text; the rest by when he wrote them.
+                if let x = a.at, let y = b.at, x != y { return x < y }
+                return a.createdAt < b.createdAt
             }
         }
     }

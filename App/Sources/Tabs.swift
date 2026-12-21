@@ -1,15 +1,16 @@
 import SwiftUI
 import WatchLaterCore
 
-/// Five places, the AMS Instructions way (layout A, his pick 2026-09-28).
+/// Six places (Read joined in 0.11), the AMS Instructions way (layout A, his pick 2026-09-28).
 /// The raw values are the test identifiers, so they stay put when words change.
 enum AppTab: String, CaseIterable, Identifiable {
-    case watch, library, topics, find, settings
+    case watch, read, library, topics, find, settings
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .watch:    return "Watch"
+        case .read:     return "Read"
         case .library:  return "Library"
         case .topics:   return "Topics"
         case .find:     return "Find"
@@ -20,6 +21,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var theme: TabTheme {
         switch self {
         case .watch:    return .watch
+        case .read:     return .read
         case .library:  return .library
         case .topics:   return .topics
         case .find:     return .find
@@ -30,6 +32,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var art: [String] {
         switch self {
         case .watch:    return GlyphArt.watch
+        case .read:     return GlyphArt.read
         case .library:  return GlyphArt.library
         case .topics:   return GlyphArt.topics
         case .find:     return GlyphArt.find
@@ -40,7 +43,7 @@ enum AppTab: String, CaseIterable, Identifiable {
 
 struct MainView: View {
     @EnvironmentObject private var store: Store
-    @State private var tab: AppTab = .watch
+    @State private var tab: AppTab = Store.launchTab
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -55,6 +58,7 @@ struct MainView: View {
             Group {
                 switch tab {
                 case .watch:    WatchView()
+                case .read:     ReadTab()
                 case .library:  LibraryTab()
                 case .topics:   TopicsTab()
                 case .find:     FindTab()
@@ -63,7 +67,7 @@ struct MainView: View {
             }
             .environment(\.theme, tab.theme)
             .tint(tab.theme.accent)
-            .safeAreaInset(edge: .bottom, spacing: 0) { TabBar(tab: $tab, waiting: store.library.open.count) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { TabBar(tab: $tab, waiting: [.watch: store.library.watching.open.count, .read: store.library.reading.open.count]) }
 
             if let t = store.toast {
                 ToastView(toast: t) { store.toast = nil }
@@ -80,11 +84,12 @@ struct MainView: View {
     }
 }
 
-/// All five colours are always there, dimmed where you are not; the lit one,
+/// All six colours are always there, dimmed where you are not; the lit one,
 /// with a line along its top, is where you are.
 struct TabBar: View {
     @Binding var tab: AppTab
-    let waiting: Int
+    /// How many wait on Watch and on Read — the little number on each.
+    let waiting: [AppTab: Int]
 
     var body: some View {
         HStack(spacing: 0) {
@@ -96,14 +101,14 @@ struct TabBar: View {
                             .foregroundStyle(t.theme.accent)
                             .opacity(on ? 1 : 0.55)
                             .overlay(alignment: .topTrailing) {
-                                if t == .watch, waiting > 0 {
-                                    Text("\(waiting)")
+                                if let n = waiting[t], n > 0 {
+                                    Text("\(n)")
                                         .font(.system(size: 14, weight: .bold))
                                         .foregroundStyle(Paper.onAccent)
                                         .padding(.horizontal, 5).padding(.vertical, 1)
                                         .background(Capsule().fill(t.theme.accent))
                                         .offset(x: 12, y: -6)
-                                        .accessibilityIdentifier("tab-watch-badge")
+                                        .accessibilityIdentifier("tab-\(t.rawValue)-badge")
                                 }
                             }
                         Text(t.title)

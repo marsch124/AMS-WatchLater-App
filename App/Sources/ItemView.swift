@@ -4,9 +4,9 @@ import WatchLaterCore
 /// One saved thing, opened: watch it (or open it), mark what matters, write
 /// about it. Everything he writes here is what makes the list a knowledge base.
 struct ItemView: View {
-    @EnvironmentObject private var store: Store
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) var dismiss
+    @Environment(\.openURL) var openURL
     @Environment(\.theme) private var theme
     let itemID: String
     /// Where the video starts — a "said at" result in Find opens it right there.
@@ -17,32 +17,42 @@ struct ItemView: View {
     var open: ((String) -> Void)? = nil
 
     @StateObject private var player = PlayerHandle()
-    @State private var saidOpen = false
-    @State private var saidQuery = ""
-    @State private var markTime = ""
-    @State private var markText = ""
-    @State private var markMissing: String?
-    @State private var editingMark: String?
-    @State private var editDraft = ""
-    @State private var body_ = ""
-    @State private var bodyLoaded = false
-    @State private var saveWork: Task<Void, Never>?
-    @State private var tagsDraft = ""
-    @State private var editingTags = false
-    @State private var picking = false
-    @State private var shownAnswers: Set<Int> = []
-    @FocusState private var focus: Field?
+    @State var saidOpen = false
+    @State var saidQuery = ""
+    @State var markTime = ""
+    @State var markText = ""
+    @State var markMissing: String?
+    @State var editingMark: String?
+    @State var editDraft = ""
+    @State var body_ = ""
+    @State var bodyLoaded = false
+    @State var saveWork: Task<Void, Never>?
+    @State var tagsDraft = ""
+    @State var editingTags = false
+    @State var picking = false
+    @State var shownAnswers: Set<Int> = []
+    @FocusState var focus: Field?
+    // 0.11 Read later — the reading page's own state (see ItemView+Reader).
+    @State var reading: ReadingLoad = .loading
+    @State var tracker = ReadTracker()
+    @State var jumpTo: Double?
+    @State var keeping = false
+    @State var keepAt: Double = 0
+    @Environment(\.scenePhase) var scenePhase
 
     enum Field { case time, text, body, tags }
 
-    private var item: Video? { store.current(itemID) }
+    var item: Video? { store.current(itemID) }
 
     var body: some View {
         ZStack {
             TabBackground()
             if let v = item {
                 GeometryReader { geo in
-                    if geo.size.width >= ItemView.wideFrom {
+                    if v.kind.isReading {
+                        // 0.11: an article or a page opens as a clean reading page.
+                        if geo.size.width >= ItemView.wideFrom { readerWide(v) } else { readerNarrow(v) }
+                    } else if geo.size.width >= ItemView.wideFrom {
                         wide(v, width: geo.size.width)
                     } else {
                         narrow(v)
@@ -66,10 +76,13 @@ struct ItemView: View {
                     .environment(\.theme, theme)
             }
         }
+        .task(id: itemID) { await loadReadingIfNeeded() }
+        .onChange(of: scenePhase) { _, now in if now != .active { keepReadingPosition() } }
         .onDisappear {
             saveWork?.cancel()
             store.setBody(itemID, body_)
             player.pause()
+            keepReadingPosition()
         }
     }
 
@@ -80,7 +93,7 @@ struct ItemView: View {
     static let wideFrom: CGFloat = 960
 
     /// One column — the phone, and a narrow window.
-    private func narrow(_ v: Video) -> some View {
+    func narrow(_ v: Video) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 topBar(v)
@@ -104,7 +117,7 @@ struct ItemView: View {
 
     /// Two columns — a big picture to watch, the notes beside it (2026-11-02:
     /// "I still want the area to make notes, but the picture much larger").
-    private func wide(_ v: Video, width: CGFloat) -> some View {
+    func wide(_ v: Video, width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             topBar(v).padding(.horizontal, 20).padding(.top, 20)
             HStack(alignment: .top, spacing: 22) {
@@ -138,7 +151,7 @@ struct ItemView: View {
 
     // MARK: Top
 
-    private func topBar(_ v: Video) -> some View {
+    func topBar(_ v: Video) -> some View {
         HStack(spacing: 10) {
             if let back {
                 Button(action: back) {
@@ -163,7 +176,7 @@ struct ItemView: View {
     }
 
     @ViewBuilder
-    private func media(_ v: Video) -> some View {
+    func media(_ v: Video) -> some View {
         if v.kind == .video, let id = v.videoId, !store.offline {
             switch player.state {
             case .refused(let code):
@@ -182,7 +195,7 @@ struct ItemView: View {
         // A page with no picture of its own shows none — an empty box is noise.
     }
 
-    private func picture(_ v: Video) -> some View {
+    func picture(_ v: Video) -> some View {
         ZStack {
             Rectangle().fill(Paper.shade)
             if Thumbs.have(v.thumbKey), let img = loadImage(Thumbs.url(for: v.thumbKey)) {
@@ -196,7 +209,7 @@ struct ItemView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func heading(_ v: Video) -> some View {
+    func heading(_ v: Video) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(v.title.isEmpty ? v.url : v.title)
                 .font(.system(size: 24, weight: .heavy, design: .rounded)).foregroundStyle(Paper.accentInk)
@@ -215,7 +228,7 @@ struct ItemView: View {
         }
     }
 
-    private func metaLine(_ v: Video) -> String {
+    func metaLine(_ v: Video) -> String {
         var parts: [String] = []
         if !v.channel.isEmpty { parts.append(v.channel) }
         if let s = v.seconds {
@@ -225,7 +238,7 @@ struct ItemView: View {
         return parts.joined(separator: " · ")
     }
 
-    private func openWord(_ v: Video) -> String {
+    func openWord(_ v: Video) -> String {
         switch v.kind {
         case .video:   return v.videoId != nil ? "Open in YouTube" : "Open the video"
         case .podcast: return "Open the episode"
@@ -236,7 +249,7 @@ struct ItemView: View {
 
     // MARK: Marking
 
-    private func composer(_ v: Video) -> some View {
+    func composer(_ v: Video) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(v.kind.isTimed ? "Mark a moment" : "Keep a quote or a thought")
                 .font(.system(size: 17, weight: .bold)).foregroundStyle(Paper.accentInk)
@@ -274,6 +287,8 @@ struct ItemView: View {
                                                 : "Type the time, like 12:34 or 12")
                         // On the phone the keyboard covers this button; its ✓ key marks too.
                         .font(Type.small).foregroundStyle(Paper.inkSoft)
+                } else if case .ready = reading {
+                    KeepsPlace(tracker: tracker)
                 }
             }
             if let markMissing {
@@ -285,7 +300,7 @@ struct ItemView: View {
         .modifier(CardFrame())
     }
 
-    private func addMark(_ v: Video) async {
+    func addMark(_ v: Video) async {
         var seconds: Int? = nil
         if v.kind.isTimed {
             if !markTime.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -305,7 +320,7 @@ struct ItemView: View {
                 : "Write the quote or the thought first."
             return
         }
-        store.addMark(to: v.id, seconds: seconds, text: text)
+        store.addMark(to: v.id, seconds: seconds, text: text, at: v.kind.isReading ? tracker.at : nil)
         markText = ""
         markTime = ""
         markMissing = nil
@@ -313,7 +328,7 @@ struct ItemView: View {
     }
 
     @ViewBuilder
-    private func marks(_ v: Video) -> some View {
+    func marks(_ v: Video) -> some View {
         let list = v.sortedMarks
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
@@ -326,7 +341,7 @@ struct ItemView: View {
         }
     }
 
-    private func markRow(_ v: Video, _ m: Mark, index i: Int) -> some View {
+    func markRow(_ v: Video, _ m: Mark, index i: Int) -> some View {
         HStack(alignment: .top, spacing: 10) {
             if let s = m.seconds, let badge = Clock.badge(s) {
                 Button { jump(v, to: s) } label: {
@@ -340,6 +355,20 @@ struct ItemView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("wl-mark-jump-\(i)")
+            } else if let place = m.positionLabel {
+                // Made while reading: tap to go back to that spot in the text.
+                Button { jumpTo = m.at } label: {
+                    HStack(spacing: 5) {
+                        PageMark(size: 14, weight: 1.6)
+                        Text(place).font(Type.badge)
+                    }
+                    .foregroundStyle(Paper.accentInk)
+                    .padding(.horizontal, 9).padding(.vertical, 6)
+                    .background(Capsule().fill(Paper.accentSoft))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Go to \(place)")
+                .accessibilityIdentifier("wl-mark-at-\(i)")
             } else {
                 Rectangle().fill(Paper.accent).frame(width: 3).padding(.vertical, 2)
             }
@@ -372,7 +401,7 @@ struct ItemView: View {
         .modifier(CardFrame())
     }
 
-    private func saveEdit(_ v: Video, _ m: Mark) {
+    func saveEdit(_ v: Video, _ m: Mark) {
         var changed = m
         changed.text = editDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         store.updateMark(in: v.id, changed)
@@ -380,7 +409,7 @@ struct ItemView: View {
     }
 
     /// In the player when it is here; otherwise YouTube opens at that second.
-    private func jump(_ v: Video, to seconds: Int) {
+    func jump(_ v: Video, to seconds: Int) {
         if player.state == .ready { player.seek(seconds) }
         else if let u = v.url(at: seconds) { openURL(u) }
     }
@@ -388,7 +417,7 @@ struct ItemView: View {
     // MARK: What was said
 
     @ViewBuilder
-    private func said(_ v: Video) -> some View {
+    func said(_ v: Video) -> some View {
         if let id = v.videoId, let t = store.transcripts[id] {
             VStack(alignment: .leading, spacing: 10) {
                 Button { withAnimation(.easeOut(duration: 0.2)) { saidOpen.toggle() } } label: {
@@ -407,7 +436,7 @@ struct ItemView: View {
         }
     }
 
-    private func saidList(_ v: Video, _ t: Transcript) -> some View {
+    func saidList(_ v: Video, _ t: Transcript) -> some View {
         let shown = saidQuery.trimmingCharacters(in: .whitespaces).count >= 2 ? t.lines(matching: saidQuery) : t.lines
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -452,7 +481,7 @@ struct ItemView: View {
 
     /// Summary, key points and questions — made on the device from what was
     /// said — and a way to find more on the same thing.
-    private func learn(_ v: Video) -> some View {
+    func learn(_ v: Video) -> some View {
         let said = v.videoId.flatMap { store.transcripts[$0] }
         let working = store.digesting[v.id]
         return VStack(alignment: .leading, spacing: 10) {
@@ -540,7 +569,7 @@ struct ItemView: View {
 
     // MARK: The long note
 
-    private func notes(_ v: Video) -> some View {
+    func notes(_ v: Video) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Notes").font(.system(size: 17, weight: .bold)).foregroundStyle(Paper.accentInk)
             ZStack(alignment: .topLeading) {
@@ -581,7 +610,7 @@ struct ItemView: View {
 
     // MARK: Connected
 
-    private func connected(_ v: Video) -> some View {
+    func connected(_ v: Video) -> some View {
         let links = Connections.all(v, in: store.library)
         let related = Connections.related(to: v, in: store.library)
         return VStack(alignment: .leading, spacing: 10) {
@@ -656,7 +685,7 @@ struct ItemView: View {
 
     // MARK: Tags and done
 
-    private func tagRow(_ v: Video) -> some View {
+    func tagRow(_ v: Video) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Tags").font(.system(size: 17, weight: .bold)).foregroundStyle(Paper.accentInk)
             if editingTags {
@@ -686,15 +715,17 @@ struct ItemView: View {
         }
     }
 
-    private func saveTags(_ v: Video) {
+    func saveTags(_ v: Video) {
         store.setTags(v, tagsDraft.split(separator: ",").map(String.init))
         editingTags = false
     }
 
-    private func doneRow(_ v: Video) -> some View {
+    func doneRow(_ v: Video) -> some View {
         HStack(spacing: 10) {
             if v.isOpen {
-                GoButton(title: "\(v.doneWord) — into the Library", identifier: "wl-item-done") {
+                GoButton(title: v.kind.isReading ? "Done reading" : "\(v.doneWord) — into the Library",
+                         identifier: "wl-item-done") {
+                    keepReadingPosition()
                     store.setBody(itemID, body_)
                     store.setWatched(v, true)
                     dismiss()
@@ -710,7 +741,7 @@ struct ItemView: View {
         .padding(.top, 6)
     }
 
-    private func loadImage(_ url: URL) -> Image? {
+    func loadImage(_ url: URL) -> Image? {
         #if os(macOS)
         guard let n = NSImage(contentsOf: url) else { return nil }
         return Image(nsImage: n)
@@ -723,7 +754,7 @@ struct ItemView: View {
 
 /// An invisible dot that tells a UI test which layout the page chose. (An
 /// identifier on the layout itself would hide the identifiers inside it.)
-private struct LayoutMarker: View {
+struct LayoutMarker: View {
     let id: String
     var body: some View {
         Color.clear.frame(width: 1, height: 1)

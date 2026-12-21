@@ -60,6 +60,12 @@ actor YouTubeClient {
         return Page.parse(html, url: url)
     }
 
+    /// A page's HTML, for the reading copy (0.11). Nil when it cannot be had.
+    func html(_ url: String) async -> String? {
+        guard let data = try? await get(url) else { return nil }
+        return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
+    }
+
     func image(_ url: URL) async -> Data? {
         try? await get(url.absoluteString)
     }
