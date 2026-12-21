@@ -53,17 +53,37 @@ actor YouTubeClient {
         return YouTube.parsePlaylistPage(html)
     }
 
-    /// Any other link: its own meta tags say what it is.
-    func page(_ url: String) async -> Page.Meta? {
-        guard let data = try? await get(url) else { return nil }
-        let html = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
-        return Page.parse(html, url: url)
+    /// At most `cap` bytes of a page, and the character set the server names.
+    /// A huge page is cut off rather than read whole (0.11 review, finding 9).
+    private func getCapped(_ url: String, cap: Int) async throws -> (Data, String?) {
+        guard let u = URL(string: url) else { throw URLError(.badURL) }
+        let (bytes, resp) = try await session.bytes(from: u)
+        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        var buf: [UInt8] = []
+        buf.reserveCapacity(min(cap, max(64_000, Int(resp.expectedContentLength))))
+        for try await b in bytes {
+            buf.append(b)
+            if buf.count >= cap { break }
+        }
+        return (Data(buf), resp.textEncodingName)
     }
 
-    /// A page's HTML, for the reading copy (0.11). Nil when it cannot be had.
+    /// The most HTML read for one page: 5 MB.
+    static let pageCap = 5_000_000
+
+    /// Any other link: its own meta tags say what it is.
+    func page(_ url: String) async -> Page.Meta? {
+        guard let (data, charset) = try? await getCapped(url, cap: YouTubeClient.pageCap) else { return nil }
+        return Page.parse(Readability.text(data, encodingName: charset), url: url)
+    }
+
+    /// A page's HTML, for the reading copy (0.11), in the page's own character
+    /// set. Nil when it cannot be had.
     func html(_ url: String) async -> String? {
-        guard let data = try? await get(url) else { return nil }
-        return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
+        guard let (data, charset) = try? await getCapped(url, cap: YouTubeClient.pageCap) else { return nil }
+        return Readability.text(data, encodingName: charset)
     }
 
     func image(_ url: URL) async -> Data? {

@@ -507,8 +507,12 @@ struct SettingsTab: View {
             SectionTitle(text: "Your data")
             SettingsGroup {
                 SettingsRow(art: GlyphArt.cloud, title: "Where the list lives", value: store.syncPlace, identifier: "wl-set-place")
-                SettingsRow(art: GlyphArt.watch, title: "Waiting",
-                            value: "\(store.library.open.count) · \(Clock.total(store.library.open))", identifier: "wl-set-waiting")
+                // Two named figures, each with its own tab's sign (finding 15).
+                let toWatch = store.library.watching.open, toRead = store.library.reading.open
+                SettingsRow(art: GlyphArt.watch, title: "To watch",
+                            value: "\(toWatch.count) · \(Clock.total(toWatch))", identifier: "wl-set-waiting")
+                SettingsRow(art: GlyphArt.read, title: "To read",
+                            value: "\(toRead.count) · \(toRead.compactMap(\.seconds).reduce(0, +) / 60) min", identifier: "wl-set-reading")
                 SettingsRow(art: GlyphArt.library, title: "In the Library",
                             value: "\(store.library.live.filter { $0.watchedAt != nil }.count)", identifier: "wl-set-library")
                 SaidRow(fetcher: store.fetcher)

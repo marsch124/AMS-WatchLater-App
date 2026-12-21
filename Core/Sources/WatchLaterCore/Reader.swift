@@ -9,8 +9,8 @@ import Foundation
 // is tested without the network.
 
 /// One piece of an article: a heading, a paragraph, a list item or a quote.
-public struct ReadBlock: Codable, Equatable, Hashable {
-    public enum Kind: String, Codable { case heading, paragraph, item, quote }
+public struct ReadBlock: Codable, Equatable, Hashable, Sendable {
+    public enum Kind: String, Codable, Sendable { case heading, paragraph, item, quote }
     public var kind: Kind
     public var text: String
     /// Headings: 1–6. Not used by the others.
@@ -25,7 +25,7 @@ public struct ReadBlock: Codable, Equatable, Hashable {
 
 /// The offline copy of one article: its own small file beside the list, the
 /// way transcripts are kept — never inside the shared library file.
-public struct ReadingCopy: Codable, Equatable {
+public struct ReadingCopy: Codable, Equatable, Sendable {
     public var id: String
     public var url: String
     public var blocks: [ReadBlock]
@@ -40,30 +40,56 @@ public struct ReadingCopy: Codable, Equatable {
     /// Minutes at 230 words a minute, never under one.
     public var minutes: Int { max(1, Int((Double(words) / Double(Page.wordsPerMinute)).rounded())) }
 
-    /// Where each block starts, as a share of all the letters (0 … 1). A
-    /// position saved on the iPhone lands on the same words on the Mac, whose
-    /// lines are much longer.
-    public var starts: [Double] {
+    // THE measure of a place in the text (0.11 review, finding 1): a share of
+    // the letters — where the top block starts, plus how far down that block
+    // the top of the screen is. The same number lands on the same words on the
+    // iPhone and on the Mac, whose lines are much longer; the saved place, the
+    // way back to it, a mark's "at 40 %" and a jump to a mark all use it.
+
+    /// Each block's share of all the letters (adds up to 1).
+    public var shares: [Double] {
         let lengths = blocks.map { Double(max(1, $0.text.count)) }
         let total = max(1, lengths.reduce(0, +))
+        return lengths.map { $0 / total }
+    }
+
+    /// Where each block starts, as a share of all the letters (0 … 1).
+    public var starts: [Double] {
         var out: [Double] = []
         var run = 0.0
-        for l in lengths { out.append(run / total); run += l }
+        for s in shares { out.append(run); run += s }
         return out
     }
 
-    /// The block to show at the top for a position (0 … 1).
+    /// The block to show at the top for a place (0 … 1).
     public func block(at position: Double) -> Int {
         let s = starts
         guard !s.isEmpty else { return 0 }
         let p = min(max(position, 0), 1)
         return s.lastIndex(where: { $0 <= p + 0.000_1 }) ?? 0
     }
+
+    /// The place with block `i` at the top of the screen, `fraction` (0 … 1) of
+    /// it already above the top.
+    public func place(block i: Int, fraction: Double) -> Double {
+        let st = starts, sh = shares
+        guard !st.isEmpty else { return 0 }
+        let k = min(max(i, 0), st.count - 1)
+        return min(max(st[k] + sh[k] * min(max(fraction, 0), 1), 0), 1)
+    }
+
+    /// How far into its block a place is (0 … 1) — the other half of `block(at:)`.
+    public func fraction(at position: Double) -> Double {
+        let i = block(at: position), sh = shares
+        guard i < sh.count, sh[i] > 0 else { return 0 }
+        return min(max((min(max(position, 0), 1) - starts[i]) / sh[i], 0), 1)
+    }
 }
 
 /// How far he has read one article (0 … 1), in its own tiny file so scrolling
-/// never touches the shared list.
-public struct ReadingPosition: Codable, Equatable {
+/// never touches the shared list. `savedAt` is when he was last there — of two
+/// devices, the later place wins.
+public struct ReadingPosition: Codable, Equatable, Sendable {
     public var at: Double
     public var savedAt: Date
     public init(at: Double, savedAt: Date = Date()) { self.at = at; self.savedAt = savedAt }
@@ -77,48 +103,218 @@ public extension Mark {
     }
 }
 
-/// The offline copies and reading positions, one file each, by card id.
-public struct ReadingShelf {
+/// Where a file in iCloud Drive is: on this device, still only in iCloud, or nowhere.
+public enum CloudState: Equatable, Sendable { case here, inCloud, none }
+
+/// The offline copies, reading positions and mark places, one file each, by
+/// card id: `<id>.json`, `<id>.pos.json`, `<id>.marks.json`. Every read and
+/// write goes through a file coordinator, as the list itself does.
+public struct ReadingShelf: Sendable {
     public let folder: URL
     public init(folder: URL) {
         self.folder = folder
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
-    private func copyURL(_ id: String) -> URL { folder.appendingPathComponent("\(id).json") }
-    private func posURL(_ id: String) -> URL { folder.appendingPathComponent("\(id).pos.json") }
+    func copyURL(_ id: String) -> URL { folder.appendingPathComponent("\(id).json") }
+    func posURL(_ id: String) -> URL { folder.appendingPathComponent("\(id).pos.json") }
+    func marksURL(_ id: String) -> URL { folder.appendingPathComponent("\(id).marks.json") }
+
+    // MARK: Coordinated files
+
+    private func load(_ url: URL) -> Data? {
+        var out: Data?
+        var err: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &err) { u in out = try? Data(contentsOf: u) }
+        return out
+    }
+
+    /// `make` sees what is on file now and returns what to write (nil: leave it).
+    private func save(_ url: URL, _ make: (Data?) -> Data?) {
+        var err: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &err) { u in
+            if let d = make(try? Data(contentsOf: u)) {
+                try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? d.write(to: u, options: .atomic)
+            }
+        }
+    }
+
+    private func delete(_ url: URL) {
+        guard FileManager.default.fileExists(atPath: url.path) || CloudFile.state(url) != .none else { return }
+        var err: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &err) { u in
+            try? FileManager.default.removeItem(at: u)
+        }
+    }
+
+    // MARK: The copy
 
     public func read(_ id: String) -> ReadingCopy? {
-        guard let data = try? Data(contentsOf: copyURL(id)),
+        let u = copyURL(id)
+        // A copy still in iCloud is waited for elsewhere — never on this thread.
+        guard CloudFile.state(u) == .here, let data = load(u),
               let c = try? JSONDecoder.watchLater.decode(ReadingCopy.self, from: data), !c.blocks.isEmpty else { return nil }
         return c
     }
 
     public func write(_ c: ReadingCopy) {
         guard let data = try? JSONEncoder.watchLater.encode(c) else { return }
-        try? data.write(to: copyURL(c.id), options: .atomic)
+        save(copyURL(c.id)) { _ in data }
     }
 
-    public func position(_ id: String) -> Double? {
-        guard let data = try? Data(contentsOf: posURL(id)),
-              let p = try? JSONDecoder.watchLater.decode(ReadingPosition.self, from: data) else { return nil }
-        return p.at
+    /// Is there a copy, and is it on this device yet?
+    public func copyState(_ id: String) -> CloudState { CloudFile.state(copyURL(id)) }
+
+    /// Asks iCloud for the copy and waits for it, at most `seconds`.
+    public func fetchCopy(_ id: String, seconds: Double) async -> ReadingCopy? {
+        guard await CloudFile.download(copyURL(id), seconds: seconds) else { return nil }
+        return read(id)
     }
 
-    public func setPosition(_ id: String, _ at: Double) {
-        guard let data = try? JSONEncoder.watchLater.encode(ReadingPosition(at: min(max(at, 0), 1))) else { return }
-        try? data.write(to: posURL(id), options: .atomic)
+    // MARK: The place he left off
+
+    public func position(_ id: String) -> ReadingPosition? {
+        let u = posURL(id)
+        guard CloudFile.state(u) == .here, let data = load(u) else { return nil }
+        return try? JSONDecoder.watchLater.decode(ReadingPosition.self, from: data)
     }
 
-    /// Every saved position, by card id — for the progress lines in Read.
-    public func positions() -> [String: Double] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        var out: [String: Double] = [:]
-        for f in files where f.lastPathComponent.hasSuffix(".pos.json") {
-            let id = String(f.lastPathComponent.dropLast(".pos.json".count))
+    /// The newest place on file: asks iCloud for the other device's first
+    /// (waiting at most `seconds`), then reads it.
+    public func freshPosition(_ id: String, seconds: Double = 2) async -> ReadingPosition? {
+        _ = await CloudFile.download(posURL(id), seconds: seconds)
+        return position(id)
+    }
+
+    /// Writes the place unless the file already holds a later one, and returns
+    /// what is on file afterwards — an older place never covers a newer one.
+    @discardableResult
+    public func setPosition(_ id: String, _ p: ReadingPosition) -> ReadingPosition {
+        var kept = ReadingPosition(at: min(max(p.at, 0), 1), savedAt: p.savedAt)
+        save(posURL(id)) { old in
+            if let old, let o = try? JSONDecoder.watchLater.decode(ReadingPosition.self, from: old), o.savedAt > kept.savedAt {
+                kept = o
+                return nil
+            }
+            return try? JSONEncoder.watchLater.encode(kept)
+        }
+        return kept
+    }
+
+    public func setPosition(_ id: String, _ at: Double) { setPosition(id, ReadingPosition(at: at)) }
+
+    /// Every saved place on this device, by card id — for the progress lines in
+    /// Read. Places still only in iCloud are asked for, and arrive next time.
+    public func positions() -> [String: ReadingPosition] {
+        var out: [String: ReadingPosition] = [:]
+        for (id, u) in files(ending: ".pos.json") {
+            if CloudFile.state(u) == .inCloud { try? FileManager.default.startDownloadingUbiquitousItem(at: u); continue }
             if let p = position(id) { out[id] = p }
         }
         return out
+    }
+
+    // MARK: Mark places (beside the list, so an older app cannot lose them)
+
+    /// Mark id → its place, for one card.
+    public func markPlaces(_ id: String) -> [String: Double] {
+        let u = marksURL(id)
+        guard CloudFile.state(u) == .here, let data = load(u) else { return [:] }
+        return (try? JSONDecoder.watchLater.decode([String: Double].self, from: data)) ?? [:]
+    }
+
+    public func setMarkPlace(_ id: String, mark: String, at: Double) {
+        save(marksURL(id)) { old in
+            var all = old.flatMap { try? JSONDecoder.watchLater.decode([String: Double].self, from: $0) } ?? [:]
+            all[mark] = min(max(at, 0), 1)
+            return try? JSONEncoder.watchLater.encode(all)
+        }
+    }
+
+    /// Every card's mark places, by card id.
+    public func allMarkPlaces() -> [String: [String: Double]] {
+        var out: [String: [String: Double]] = [:]
+        for (id, u) in files(ending: ".marks.json") {
+            if CloudFile.state(u) == .inCloud { try? FileManager.default.startDownloadingUbiquitousItem(at: u); continue }
+            let m = markPlaces(id)
+            if !m.isEmpty { out[id] = m }
+        }
+        return out
+    }
+
+    // MARK: Gone for good
+
+    /// The card is finally gone (its tombstone has expired): its copy, place
+    /// and mark places go with it.
+    public func remove(_ id: String) {
+        for u in [copyURL(id), posURL(id), marksURL(id)] { delete(u) }
+    }
+
+    /// Card id → file, for every file with that ending — on this device or
+    /// still only in iCloud (".<name>.icloud" on the iPhone).
+    private func files(ending: String) -> [(String, URL)] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        var out: [(String, URL)] = []
+        for raw in names {
+            var n = raw
+            if n.hasPrefix("."), n.hasSuffix(".icloud") { n = String(n.dropFirst().dropLast(".icloud".count)) }
+            guard n.hasSuffix(ending) else { continue }
+            out.append((String(n.dropLast(ending.count)), folder.appendingPathComponent(n)))
+        }
+        return out
+    }
+}
+
+/// iCloud Drive's files: on this device yet, or only in iCloud — and fetching one.
+public enum CloudFile {
+    public static func state(_ url: URL) -> CloudState {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: url.path) {
+            // A fresh URL: resource values are cached per URL.
+            let u = URL(fileURLWithPath: url.path)
+            if let s = try? u.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus,
+               s == .notDownloaded { return .inCloud }
+            return .here
+        }
+        let placeholder = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
+        return fm.fileExists(atPath: placeholder.path) ? .inCloud : .none
+    }
+
+    /// Starts the download and waits until the newest version is here, at most
+    /// `seconds`. True when the file is here to read (possibly an older version).
+    public static func download(_ url: URL, seconds: Double) async -> Bool {
+        if state(url) == .none { return false }
+        try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+        let until = Date().addingTimeInterval(seconds)
+        while true {
+            let st = state(url)
+            if st == .none { return false }
+            if st == .here {
+                let u = URL(fileURLWithPath: url.path)
+                let s = try? u.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus
+                if s == nil || s == .current || Date() >= until { return true }
+            }
+            if Date() >= until { return false }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+    }
+}
+
+public extension Library {
+    /// Puts back the places of marks made while reading, from the side files,
+    /// where an older app (0.10) re-wrote the list without them. A place the
+    /// list already has is left as it is.
+    func withPlaces(_ places: [String: [String: Double]]) -> Library {
+        guard !places.isEmpty else { return self }
+        var l = self
+        for i in l.items.indices {
+            guard let byMark = places[l.items[i].id] else { continue }
+            for k in l.items[i].marks.indices where l.items[i].marks[k].at == nil {
+                if let a = byMark[l.items[i].marks[k].id] { l.items[i].marks[k].at = a }
+            }
+        }
+        return l
     }
 }
 
@@ -211,6 +407,9 @@ public enum Readability {
         var children: [Child] = []
         /// Navigation, ads, sharing, comments — left out with everything inside.
         var isJunk = false
+        /// Junk only by its class or id ("layout with-sidebar", "nav-wrapper")
+        /// or a page-wide <form>: let back in when it holds real writing.
+        var softJunk = false
         init(_ name: String, _ attrs: [String: String]) { self.name = name; self.attrs = attrs }
 
         enum Child { case node(Node), text(String) }
@@ -243,6 +442,19 @@ public enum Readability {
 
         /// Letters inside its paragraphs — how much of it is writing.
         var paragraphChars: Int { all { $0.name == "p" }.reduce(0) { $0 + $1.text.count } }
+
+        /// The same, counting boxes marked junk too — is this a wrapper?
+        var rawParagraphLetters: Int {
+            var n = 0
+            var stack: [Node] = [self]
+            while let x = stack.popLast() {
+                for c in x.children {
+                    guard case .node(let k) = c else { continue }
+                    if k.name == "p" { n += k.text.count } else { stack.append(k) }
+                }
+            }
+            return n
+        }
     }
 
     static let voidTags: Set<String> = ["br", "img", "hr", "meta", "link", "input", "source", "wbr", "area",
@@ -257,10 +469,18 @@ public enum Readability {
                                          "toolbar", "byline", "author", "tags", "masthead"]
     static let junkRoles: Set<String> = ["navigation", "banner", "complementary", "contentinfo", "dialog", "menu"]
 
+    /// Deeper than this, broken HTML is laid flat — 10,000 unclosed tags must
+    /// not overflow the stack when the text is walked (0.11 review, finding 10).
+    static let maxDepth = 200
+    /// A box named like junk that holds more paragraph letters than this is the
+    /// article's wrapper, not junk (0.11 review, finding 6).
+    static let wrapperLetters = 500
+
     enum Tree {
         static func parse(_ html: String) -> Node {
             let root = Node("#root", [:])
             var stack: [Node] = [root]
+            var soft: [Node] = []
             let tagRe = try! NSRegularExpression(pattern: #"<(/?)([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>"#)
             let ns = html as NSString
             var at = 0
@@ -283,11 +503,19 @@ public enum Readability {
                 }
                 let node = Node(name, attributes(rest))
                 node.parent = stack.last
-                node.isJunk = junk(node)
+                switch junk(node) {
+                case .no: break
+                case .soft: node.isJunk = true; node.softJunk = true; soft.append(node)
+                case .hard: node.isJunk = true
+                }
                 stack.last!.children.append(.node(node))
-                if !voidTags.contains(name) && !rest.hasSuffix("/") { stack.append(node) }
+                if !voidTags.contains(name) && !rest.hasSuffix("/") && stack.count < Readability.maxDepth {
+                    stack.append(node)
+                }
             }
             if at < ns.length { stack.last!.children.append(.text(Readability.decode(ns.substring(from: at)))) }
+            // A wrapper named like junk around the whole article is not junk.
+            for n in soft where n.rawParagraphLetters > Readability.wrapperLetters { n.isJunk = false }
             return root
         }
 
@@ -304,16 +532,24 @@ public enum Readability {
             return out
         }
 
-        static func junk(_ n: Node) -> Bool {
-            if ["article", "main", "body", "html"].contains(n.name) { return false }
-            if junkTags.contains(n.name) { return true }
-            if n.attrs["hidden"] != nil || n.attrs["aria-hidden"] == "true" { return true }
-            if let r = n.attrs["role"], junkRoles.contains(r.lowercased()) { return true }
+        enum Junk { case no, soft, hard }
+
+        static func junk(_ n: Node) -> Junk {
+            if ["article", "main", "body", "html"].contains(n.name) { return .no }
+            // ASP.NET pages wrap the whole page in one form.
+            if n.name == "form" { return .soft }
+            if junkTags.contains(n.name) { return .hard }
+            if n.attrs["hidden"] != nil || n.attrs["aria-hidden"] == "true" { return .hard }
+            if let r = n.attrs["role"], junkRoles.contains(r.lowercased()) { return .hard }
             if let style = n.attrs["style"]?.lowercased().replacingOccurrences(of: " ", with: ""),
-               style.contains("display:none") { return true }
+               style.contains("display:none") { return .hard }
             let names = ((n.attrs["class"] ?? "") + " " + (n.attrs["id"] ?? "")).lowercased()
             let tokens = names.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
-            return tokens.contains { junkWords.contains($0) || $0.hasPrefix("comment") || $0.hasPrefix("share") }
+            // Comments stay out however long they are ("commentary" is writing).
+            if tokens.contains(where: { $0 == "disqus" || ($0.hasPrefix("comment") && !$0.hasPrefix("commentar")) }) {
+                return .hard
+            }
+            return tokens.contains { junkWords.contains($0) || $0.hasPrefix("share") } ? .soft : .no
         }
     }
 
@@ -382,6 +618,45 @@ public enum Readability {
                 }
             }
         }
+    }
+
+    // MARK: Bytes to text
+
+    /// A page's bytes as text, in the page's own character set: the server's
+    /// word for it, then the page's <meta charset>, then UTF-8 (a stray broken
+    /// byte kept as UTF-8), and only then Windows Latin-1 (0.11 review, finding 8).
+    public static func text(_ data: Data, encodingName: String?) -> String {
+        if let n = encodingName, let e = encoding(named: n), let s = String(data: data, encoding: e) { return s }
+        if let n = metaCharset(data), let e = encoding(named: n), let s = String(data: data, encoding: e) { return s }
+        if let s = String(data: data, encoding: .utf8) { return s }
+        let lossy = String(decoding: data, as: UTF8.self)
+        // Real Latin-1 breaks nearly every letter beyond ASCII; UTF-8 with a
+        // stray broken byte (a capped download) still has its good ones.
+        var broken = 0, good = 0
+        for u in lossy.unicodeScalars where u.value > 127 { if u == "\u{FFFD}" { broken += 1 } else { good += 1 } }
+        if broken <= good { return lossy }
+        return String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1) ?? lossy
+    }
+
+    static func encoding(named raw: String) -> String.Encoding? {
+        let n = raw.trimmingCharacters(in: CharacterSet(charactersIn: "\"' ")).lowercased()
+        // Browsers read "Latin-1" as Windows Latin-1, which has the curly quotes.
+        if ["iso-8859-1", "iso8859-1", "latin1", "latin-1", "us-ascii", "ascii"].contains(n) { return .windowsCP1252 }
+        let cf = CFStringConvertIANACharSetNameToEncoding(n as CFString)
+        guard cf != kCFStringEncodingInvalidId else { return nil }
+        return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))
+    }
+
+    /// <meta charset="…"> or <meta http-equiv … content="text/html; charset=…">, near the top.
+    static func metaCharset(_ data: Data) -> String? {
+        let head = String(decoding: data.prefix(8_192), as: UTF8.self)
+        guard let r = head.range(of: #"(?i)<meta[^>]*charset\s*=\s*["']?\s*([A-Za-z0-9_.:-]+)"#, options: .regularExpression)
+        else { return nil }
+        let m = String(head[r])
+        guard let eq = m.range(of: "charset", options: .caseInsensitive) else { return nil }
+        let tail = m[eq.upperBound...].drop { $0 == "=" || $0 == " " || $0 == "\"" || $0 == "'" }
+        let name = tail.prefix { $0.isLetter || $0.isNumber || "_.:-".contains($0) }
+        return name.isEmpty ? nil : String(name)
     }
 
     // MARK: Words
