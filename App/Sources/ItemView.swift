@@ -299,12 +299,12 @@ struct ItemView: View {
                 } else {
                     // An article's thought (0.12): it grows, Return is a new line,
                     // Keep (⌘↩ on the Mac) keeps it; a quote gets room to be trimmed.
-                    thoughtBox(fill: Paper.card, lines: quoteAt != nil ? 10 : 3, identifier: "wl-mark-text")
+                    thoughtBox(fill: Paper.card, lines: quoteAt != nil ? 10 : 3, identifier: "wl-mark-text") { cancelThought() }
                 }
             }
             HStack(spacing: 10) {
                 GoButton(title: v.kind.isTimed ? "Mark" : "Keep", keys: v.kind.isTimed ? nil : ItemView.keepKeys,
-                         shortcut: v.kind.isTimed ? nil : ItemView.keepShortcut, identifier: "wl-mark-add") {
+                         shortcut: v.kind.isTimed || focus != .text ? nil : ItemView.keepShortcut, identifier: "wl-mark-add") {
                     Task { await addMark(v) }
                 }
                 if v.kind.isTimed {
@@ -315,11 +315,6 @@ struct ItemView: View {
                 } else if let q = quoteAt {
                     Text("Kept at \(Int((q * 100).rounded())) % — where the paragraph starts")
                         .font(Type.small).foregroundStyle(Paper.inkSoft)
-                    Spacer(minLength: 0)
-                    Button("Cancel") { markText = ""; markMissing = nil; quoteAt = nil; keeping = false; focus = nil }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Paper.accent).buttonStyle(.plain)
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("wl-mark-cancel")
                 } else if case .ready = reading {
                     VStack(alignment: .leading, spacing: 2) {
                         KeepsPlace(tracker: tracker)
@@ -330,6 +325,14 @@ struct ItemView: View {
                         #endif
                     }
                 }
+                if !v.kind.isTimed {
+                    // Always there for an article, so Escape is Cancel.
+                    Spacer(minLength: 0)
+                    Button("Cancel") { cancelThought() }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Paper.accent).buttonStyle(.plain)
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("wl-mark-cancel")
+                }
             }
             if let markMissing {
                 Text(markMissing).font(Type.body).foregroundStyle(Paper.amber)
@@ -339,6 +342,9 @@ struct ItemView: View {
         .padding(14)
         .modifier(CardFrame())
     }
+
+    /// Cancel on an article's thought: the words go, nothing is kept.
+    func cancelThought() { markText = ""; markMissing = nil; quoteAt = nil; keeping = false; focus = nil }
 
     func addMark(_ v: Video) async {
         var seconds: Int? = nil

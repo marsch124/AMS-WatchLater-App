@@ -78,7 +78,10 @@ final class Store: ObservableObject {
     /// Which of those fetches are the maker's, Wi-Fi only.
     private var wifiOnlyJobs: Set<String> = []
     /// Tries that did not work, kept on this device only (never in the list).
-    private var copyTries: [String: CopyTry] = [:]
+    /// Published: "no clean text" changes the Read heading's minutes.
+    @Published private var copyTries: [String: CopyTry] = [:]
+    /// Copies that are in iCloud but not on this device yet.
+    @Published private var copiesInCloud: Set<String> = []
     private var makerRunning = false
     private var makerWake: Task<Void, Never>?
     /// Read cards already seen, so only a new one wakes the maker.
@@ -412,9 +415,13 @@ final class Store: ObservableObject {
     /// time, off the main thread — through the same path as opening it.
     func makeMissingCopies() {
         guard !offline, appActive, cheapNetwork, cloudListed, !makerRunning else { return }
-        // The first 2 minutes after launch: the other device's copies arrive first.
+        // The first 2 minutes after launch: the other device's copies arrive
+        // first — only a card saved on this device is made at once.
         let start = launchedAt.addingTimeInterval(Store.makerStartDelay)
-        if Date() < start { wake(at: start); return }
+        if Date() < start {
+            wake(at: start)
+            guard library.reading.live.contains(where: { $0.isOpen && readWords[$0.id] == nil && isSavedHere($0) }) else { return }
+        }
         makerRunning = true
         makerWake?.cancel(); makerWake = nil
         Task { [weak self] in await self?.runMaker() }
@@ -449,6 +456,7 @@ final class Store: ObservableObject {
             guard let v = library.reading.live.first(where: {
                 $0.isOpen && !looked.contains($0.id) && CopyRetry.isDue(copyTries[$0.id], now: now)
                     && CopyRetry.mayMake(savedAt: $0.savedAt, savedHere: isSavedHere($0), now: now)
+                    && (isSavedHere($0) || now >= launchedAt.addingTimeInterval(Store.makerStartDelay))
             }) else { return }
             looked.insert(v.id)
             let id = v.id
@@ -515,6 +523,9 @@ final class Store: ObservableObject {
         let waiting = cards.contains { readWords[$0.id] == nil && copyTries[$0.id]?.outcome != .noText }
         guard waiting else { return "No reads of 5 minutes or less" }
         if !online { return "Copies are made when you are online" }
+        if cards.contains(where: { readWords[$0.id] == nil && copiesInCloud.contains($0.id) }) {
+            return "Some copies are still coming from iCloud"
+        }
         if !cheapNetwork { return "Copies are made on Wi-Fi" }
         return "No short reads yet — copies are still being made"
     }
@@ -566,9 +577,12 @@ final class Store: ObservableObject {
             if let w = wordsWritten[id], w >= began { continue }
             switch look {
             case .none:
+                copiesInCloud.remove(id)
                 if readWords[id] != nil || wordDates[id] != nil { readWords[id] = nil; wordDates[id] = nil; changed = true }
-            case .inCloud, .unchanged: break
+            case .inCloud: copiesInCloud.insert(id)
+            case .unchanged: copiesInCloud.remove(id)
             case .counted(let w, let d):
+                copiesInCloud.remove(id)
                 if readWords[id] != w { readWords[id] = w }
                 wordDates[id] = d; changed = true
             }
@@ -625,13 +639,13 @@ final class Store: ObservableObject {
     /// the toast's Undo can put it back.
     func keepSpareCopy(_ c: ReadingCopy) { let shelf = readingShelf; readingQueue.async { shelf.keepSpare(c) } }
     func dropSpareCopy(_ id: String) { let shelf = readingShelf; readingQueue.async { shelf.dropSpare(id) } }
-    func restoreCopy(_ c: ReadingCopy) {
+    /// Undo of "Make a new copy". Answers whether the old copy is back on
+    /// disk; only then does the spare go.
+    func restoreCopy(_ c: ReadingCopy) async -> Bool {
+        guard await writeCopy(c, replacing: true) else { return false }
         let shelf = readingShelf
-        Task {
-            // The spare goes only once the old copy is back on disk.
-            guard await writeCopy(c, replacing: true) else { return }
-            readingQueue.async { shelf.dropSpare(c.id) }
-        }
+        readingQueue.async { shelf.dropSpare(c.id) }
+        return true
     }
 
     private func adoptPosition(_ id: String, _ p: ReadingPosition) {
@@ -893,8 +907,9 @@ final class Store: ObservableObject {
     }
 
     /// 0.12: a new phone makes no copy before iCloud has listed the reading
-    /// copies — at once when the listing holds some, else 30 s after the
-    /// first (empty) listing, which may only be late.
+    /// copies — at once when the listing holds a copy file (`<id>.json`, not a
+    /// place or mark-place file), else 30 s after the first listing. Then the
+    /// query stops.
     private func watchReadingFolder() {
         let q = NSMetadataQuery()
         q.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
@@ -902,13 +917,11 @@ final class Store: ObservableObject {
         let look: (Bool) -> Void = { [weak self] first in
             Task { @MainActor in
                 guard let self, !self.cloudListed else { return }
-                if q.resultCount > 0 {
-                    self.cloudListed = true
-                    self.makeMissingCopies()
+                if Store.listsACopy(q) {
+                    self.listed()
                 } else if first {
                     try? await Task.sleep(nanoseconds: 30_000_000_000)
-                    self.cloudListed = true
-                    self.makeMissingCopies()
+                    if !self.cloudListed { self.listed() }
                 }
             }
         }
@@ -916,6 +929,25 @@ final class Store: ObservableObject {
         NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidUpdate, object: q, queue: .main) { _ in look(false) }
         q.start()
         readingQuery = q
+    }
+
+    private func listed() {
+        cloudListed = true
+        readingQuery?.stop()
+        readingQuery = nil
+        makeMissingCopies()
+    }
+
+    /// Does the listing hold a copy file — `<id>.json`, not `.pos.json`, `.marks.json` or `.prev.json`?
+    private static func listsACopy(_ q: NSMetadataQuery) -> Bool {
+        q.disableUpdates(); defer { q.enableUpdates() }
+        for i in 0..<q.resultCount {
+            guard let item = q.result(at: i) as? NSMetadataItem,
+                  let name = item.value(forAttribute: NSMetadataItemFSNameKey) as? String else { continue }
+            if name.hasSuffix(".json"), !name.hasSuffix(".pos.json"), !name.hasSuffix(".marks.json"),
+               !name.hasSuffix(".prev.json") { return true }
+        }
+        return false
     }
 
     private func cloudFileChanged() {

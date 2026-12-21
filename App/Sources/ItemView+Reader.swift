@@ -350,8 +350,10 @@ extension ItemView {
             if reading.copy != nil { ReadProgress(tracker: tracker) }
             if keeping {
                 HStack(alignment: .bottom, spacing: 8) {
-                    thoughtBox(fill: Paper.bg, lines: quoteAt != nil ? 8 : 3, identifier: "wl-reader-keep-text")
-                    GoButton(title: "Keep", keys: ItemView.keepKeys, shortcut: ItemView.keepShortcut,
+                    thoughtBox(fill: Paper.bg, lines: quoteAt != nil ? 8 : 3, identifier: "wl-reader-keep-text") {
+                        keeping = false; markText = ""; markMissing = nil; quoteAt = nil; focus = nil
+                    }
+                    GoButton(title: "Keep", keys: ItemView.keepKeys, shortcut: focus == .text ? ItemView.keepShortcut : nil,
                              identifier: "wl-reader-keep-save") { keepHere(v) }
                 }
                 HStack {
@@ -419,13 +421,15 @@ extension ItemView {
     /// iPhone: a vertical field whose Return key says return and starts a new
     /// line. Mac: a text editor, so Return is a new line there too.
     @ViewBuilder
-    func thoughtBox(fill: Color, lines: Int, identifier: String) -> some View {
+    func thoughtBox(fill: Color, lines: Int, identifier: String, cancel: @escaping () -> Void) -> some View {
         #if os(macOS)
+        // A Mac text editor does not say how tall its words are: a fixed
+        // height — 3 lines for a thought, 8 with a quote in it.
         TextEditor(text: $markText)
             .font(.body).foregroundStyle(Paper.ink)
             .scrollContentBackground(.hidden)
-            .frame(minHeight: 22, maxHeight: CGFloat(lines) * 22)
-            .fixedSize(horizontal: false, vertical: true)
+            .frame(height: CGFloat(quoteAt != nil ? 8 : 3) * 17)
+            .onExitCommand(perform: cancel)
             .overlay(alignment: .topLeading) {
                 if markText.isEmpty {
                     Text("A quote, or what you think").font(.body).foregroundStyle(Paper.inkSoft)
@@ -509,8 +513,11 @@ extension ItemView {
         } else {
             reading = made
             store.say("New copy made", undo: { [store] in
-                store.restoreCopy(old)
-                reading = .ready(old)
+                Task { @MainActor in
+                    // The old copy shows again only once it is back on disk — never silently not.
+                    if await store.restoreCopy(old) { reading = .ready(old) }
+                    else { store.say("Undo did not work — the new copy stays") }
+                }
             })
         }
     }
