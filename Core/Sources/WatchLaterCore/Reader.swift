@@ -268,10 +268,20 @@ public struct ReadingShelf: Sendable {
     @discardableResult
     public func writeIfMissing(_ c: ReadingCopy) -> Bool {
         onQueue {
-            guard CloudFile.state(copyURL(c.id)) == .none else { return false }
+            // A file there that does not read (cut short, empty) is no copy.
+            switch CloudFile.state(copyURL(c.id)) {
+            case .inCloud: return false
+            case .here: if read(c.id) != nil { return false }
+            case .none: break
+            }
             write(c)
             return true
         }
+    }
+
+    /// The copy file's date (it tells a changed copy from a counted one).
+    public func copyDate(_ id: String) -> Date? {
+        (try? URL(fileURLWithPath: copyURL(id).path).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
     }
 
     /// What is known about a card's copy for its reading time (0.12): none,
@@ -285,8 +295,7 @@ public struct ReadingShelf: Sendable {
             try? FileManager.default.startDownloadingUbiquitousItem(at: u)
             return .inCloud
         case .here:
-            let date = (try? URL(fileURLWithPath: u.path).resourceValues(forKeys: [.contentModificationDateKey]))?
-                .contentModificationDate ?? .distantPast
+            let date = copyDate(id) ?? .distantPast
             if let knownDate, knownDate == date { return .unchanged }
             guard let c = read(id) else { return .none }
             return .counted(words: c.words, date: date)
