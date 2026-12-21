@@ -29,6 +29,9 @@ Watch. Three ways: the filled tick on each Library row (`UntickButton`,
 foot of the card's page (`wl-item-undone`). The toast's Undo restores the
 original `watchedAt`. UI test 10 covers it.
 
+Since 0.11 an article or page waits on **Read** instead of Watch, and Unread sends it
+back there ("Unread — back on Read").
+
 ## Data
 
 `watchlater.json` — the web app's format plus `modifiedAt` per card. Lives in
@@ -78,3 +81,8 @@ The first line of Settings > How it works, "Course: learn it with a practice scr
 
 ## Version 0.9.2 (1 Dec 2026): the Mac file name
 The Mac app's file is named "AMS WatchLater.app" (PRODUCT_NAME, with a space). Module and executable keep the name AMSWatchLater; bundle ids, the iCloud list, settings and the iPhone name are unchanged. What's new has a 0.9.2 entry.
+
+## Version 0.11 (21 Dec 2026): Read later
+A sixth tab, Read (indigo), for articles and pages: a clean reading copy kept offline in
+`Reading/` beside the list, the place he left off, thoughts kept "at 35 %", Done reading.
+Every detail: `docs/spec.md`, chapter "Version 0.11 — Read later".

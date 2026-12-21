@@ -2,6 +2,76 @@
 
 This file is the app's written description. How it works inside the app is short (pictures + one-sentence lines); every detail lives here.
 
+## Version 0.11 (21 Dec 2026) — Read later
+
+His ask (21 Dec 2026): "add read later somehow", with AMS Reading Companion in mind. His pick: read later lives in Watch Later; Reading Companion stays books only.
+
+### Where things are
+- A sixth tab, **Read** (`AppTab.read`, between Watch and Library), for articles and pages. Tabs now: Watch, Read, Library, Topics, Find, Settings.
+- Colour `TabTheme.read`, indigo: accent #4a4fb3 (night #9da3f2), soft #e6e7f8 (night #25273f), ink #31358a (night #c3c6f8). No other tab or mark uses indigo. Tab icon `GlyphArt.read`: a page with a folded corner and three lines of writing (hand-drawn, like the other tab icons).
+- The split is by kind; nothing is moved in the file: `Library.watching` = videos and podcasts (`ItemKind.isTimed`) → Watch; `Library.reading` = articles and pages (`isReading`) → Read. An older list opens in 0.11 with its articles already in Read.
+- Watch uses only `watching` for everything: the list, the tally, 5 min / 20 min / An hour, Shorts, Together, tags, kind pills and Plan an evening. Its empty text: "Save a video or a podcast with Add, or share one to WatchLater. Articles go to Read."
+- Tab badges: the open count of each half — `tab-watch-badge` on Watch, `tab-read-badge` on Read.
+- Library, Topics and Find are unchanged and still hold both halves.
+
+### The Read list
+- Heading "Read" (`wl-screen-read`) with "N · M min" (`wl-read-tally`): the open articles and the sum of their known reading times.
+- Rows (`ReadRow`, `wl-open-<id>`): picture 96 × 64 pt, title (2 lines at most), "site · N min read" (the page's host when the site is unknown), and the knowledge line ("2 kept · notes"; videos keep "2 marks").
+- Once he has read more than 1 %: a 3 pt progress line (track in the tab's soft colour, the read part in full colour) and "40 % read"; from 99.5 % it says "Read to the end". Id `wl-read-progress-<id>`.
+- Press and hold (right-click on the Mac): Done reading, Remove.
+- Empty: "Nothing to read." (`wl-read-empty`). Its own Add button (`wl-read-add`) opens the same Add sheet in indigo; the link's kind decides where it lands (an article in Read, a video in Watch).
+
+### The reading page
+- An article or page opens as `ItemView` in reading form; videos and podcasts are unchanged.
+- **Narrow** (below 960 pt: the iPhone and a narrow Mac window, marker `wl-layout-reader`): one column at most 680 pt wide (`ItemView.readingWidth`, about 75 letters a line), centred: top bar, the title (title style, bold, in the tab's ink, `wl-item-title`), "site · N min read · age", "Open the page" (`wl-reader-original`, only when there is a clean copy), the text, then (in the Library) the done row, the kept thoughts, Notes, Connected and Tags.
+- The bar at the bottom of the narrow page: the progress line with "N %" (`wl-reader-progress`, read aloud as "Read N percent"), **Keep a thought** (pencil + words, `wl-reader-keep`) and the full-colour **Done reading** (`wl-reader-done`); in the Library it says "In the Library" instead of Done reading.
+- **Wide** (960 pt and more, the Mac's big window, marker `wl-layout-reader-wide`): top bar and progress line across the top; the text on the left, at most 680 pt wide and centred in its column (28 pt each side); a 1 pt line; a 380 pt column on the right with Done reading (or "In the Library since …" and Mark as unread), "Keep a quote or a thought" with "Kept at N % — where you are reading" under it, the kept thoughts, Notes, Connected and Tags.
+- The text: headings (level 1–2 title 2 bold, deeper title 3 semibold), paragraphs (body, 5 pt line spacing), list items (number or bullet in the tab colour), quotes (italic with a 3 pt bar in the tab colour). Apple's text styles, so it follows the text size set on the device. The text can be selected and copied. Id `wl-reader-text`.
+- The meta line uses the card's own reading time first, so the row and the page never disagree; only a card without one shows the copy's (230 words a minute, at least 1).
+
+### The clean copy (offline)
+- Made the first time the article is opened (not when it is saved), while the page shows "Making a clean copy of the page…" (`wl-reader-loading`).
+- The page is fetched (`YouTubeClient.html`) and must arrive within **15 seconds** (`Store.within(15, …)`); the extraction runs off the main thread.
+- The extractor (`Readability.extract`, Core): takes `<article>` (the one with the most paragraph text), else `<main>`, else the element holding the densest run of paragraphs. Leaves out whole elements that are never the article — nav, footer, aside, form, button, header, figure, menu, dialog, pictures, video, audio …; roles navigation, banner, complementary, contentinfo, dialog, menu; class or id words such as comment, share, related, promo, advert, newsletter, cookie, sidebar, paywall, sponsored, byline — and short furniture lines ("subscribe", "sign up", "continue reading", "skip to content" …). Keeps headings h1–h6, paragraphs, quotes, list items (numbered in an ordered list), line breaks. Decodes `&amp;`, numeric and the common named entities. Drops a first heading that only repeats the card's title. Fewer than **60 words** = no clean text.
+- **Where it is kept**: a folder `Reading/` beside the list — in the app's iCloud container (`Documents/Reading/`), or in Application Support without iCloud. One file per card: `<card id>.json` (`ReadingCopy`: id, url, blocks of kind heading / paragraph / item / quote with text, level and number, fetchedAt). Never inside `watchlater.json`, so a long article does not grow the shared list, and iCloud brings the copy to the other device the way it brings transcripts.
+- A copy is not made again once it is there (not refreshed when the page changes).
+
+### When there is no copy (the fallback)
+One sentence, the card's summary if it has one, and a full-colour **Open the page** (`wl-reader-open`) that opens the original in the browser (Safari). The sentences (`wl-reader-trouble`):
+- offline and no copy yet: "There is no offline copy of this page yet, and no connection to make one."
+- nothing back within 15 s: "The page did not load — no connection, or it took longer than 15 seconds."
+- no clean text: "This page has no clean text to show — it may be behind a paywall, or built only with scripts."
+
+Without a copy, Keep a thought still works; the thought has no place.
+
+### Where he left off (position saving)
+- The place is the share of the text above the top of the screen (0 … 1). When the end of the text is on screen after he has scrolled, it is 1 (read to the end).
+- Saved when the page closes, when the app leaves the front (scene phase), and on Done reading — only if he scrolled (opening and closing does not save 0), and only when it moved by more than 0.4 %.
+- Kept in `Reading/<card id>.pos.json` (`ReadingPosition`: at, savedAt), its own tiny file, so scrolling never rewrites the list. Read at launch for the progress lines (`Store.readAt`).
+- On opening, after 0.25 s the page scrolls to the block that holds that place. A place counts letters, not lines (`ReadingCopy.starts`, `block(at:)`), so a place saved on the iPhone lands on the same words on the Mac, whose lines are much longer.
+
+### Kept thoughts (marks with a place)
+- `Mark.at`: where in the text the thought was kept, 0 … 1, optional. Shown as "at 35 %" (`Mark.positionLabel`, rounded) in a capsule with a page mark, in the tab's soft colour (`wl-mark-at-<index>`). Tap it: the page scrolls (0.3 s) to the block at that place.
+- iPhone: Keep a thought takes the place when the field opens; the one-line field "A quote, or what you think" (`wl-reader-keep-text`), Keep (`wl-reader-keep-save`, or Return), "Kept at N % of the text", Cancel (`wl-reader-keep-cancel`, Escape on a keyboard). Empty: "Write the quote or the thought first." The message says "Kept at 35 %" ("Kept" when there was no copy).
+- Mac: "Keep a quote or a thought" takes the place the text is at when the thought is added.
+- Order: marks with a time by time; marks without one by place when both have a place, otherwise by when they were written.
+- The Obsidian export writes a kept thought as before, without its place.
+
+### Done and undone
+- Done reading = Watched for an article: `watchedAt` is set, the card moves to the Library with its thoughts and notes; the message "Read" with Undo.
+- In the Library the row's Unread (`wl-untick-<id>`) or Mark as unread on the page clears it; the message says "Unread — back on Read" (videos: "Unwatched — back on Watch"); Undo puts back the original day.
+
+### Old data and the other device
+- `Mark.at` is absent in older files: such marks decode as plain thoughts with no place (Core test `ReadingTests`).
+- A device still on 0.10 shows articles on its Watch tab and reads lists written by 0.11 (it ignores the new field). If it changes a card, that card's thoughts may lose their place there; the thoughts themselves stay.
+- Removing a card leaves its copy and position files in `Reading/` (not cleaned up yet).
+
+### Tests and guide
+- Core: `ReadingTests` (extractor, old and new marks). UI test 12 `testReadTabOpensAnArticle`: an article is not on Watch, Read opens, the article opens as clean text with its thought "at …" and Done reading.
+- Demo data for test runs only (`-uiTesting -seed`): three invented articles with clean copies ("Why we sleep, in eight minutes" with one thought at 35 %, "The quiet power of a morning walk" read 40 %, "How bread rises" read 75 %) and one page ("A cabin at the edge of the map").
+- How it works: a part "Read: articles and pages" with the picture `read` — two parts stacked with a torn edge: the Read list (1 a row, 2 the progress line) and the end of an article (3 the clean text, 4 "at 35 %", 5 Keep a thought, 6 Done reading). Watch, Card, Library, Topics and On the Mac lines updated. `testGuidePictures` takes it (`read` and `read~2`). How it works now has 16 parts (9 with a picture). The Watch picture's card is lifted by a measured slow drag (Watch got shorter); after a re-cut, two circles are set by hand in `guide-marks.json`: card 4 left of the length badge, learn 1 at the summary's left edge. A night shot whose scroll differs from the day shot must be lined up before `tools/guide-pictures.py` (it cuts both with the day's numbers).
+- Signs in this app: 20 (was 16) — new: "2 kept", the progress line with "40 % read", "at 35 %", indigo Read; the tab colours sign lists six.
+
 ## Version 0.10 (15 Dec 2026)
 
 ### Card corners (marks with one meaning each)
@@ -31,7 +101,7 @@ This file is the app's written description. How it works inside the app is short
 
 ## How it works in full (the guide's words up to 0.9.3)
 
-Kept here word for word, so no detail is lost now that the guide is short.
+Kept here word for word, so no detail is lost now that the guide is short. Where 0.11 changed things (six tabs; articles and pages in Read), the Read later chapter above is what holds.
 
 ### What it is for
 
@@ -47,7 +117,7 @@ Tick Watched or Read and a card moves here, keeping its marks and notes. It is g
 
 ### Topics
 
-Give a card a tag (on its page, or with the tag button on the card) and the tag becomes a topic. A topic shows what is still waiting and what is already in the Library. Linking notes to each other comes in a later version.
+Give a card a tag (on its page, or with the tag button on the card) and the tag becomes a topic. A topic shows what is still waiting and what is already in the Library. Cards are linked to each other with Connected on a card's page (since 0.5).
 
 ### Find
 

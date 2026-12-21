@@ -24,6 +24,28 @@ enum Guide {
 
     /// Newest first. Every release adds an entry — never edits an old one.
     static let releases: [Release] = [
+        Release(version: "0.11", date: "2026-12-21",
+                headline: "Read later: a tab of its own for articles",
+                lines: [
+                    "New tab: Read, in indigo, for articles and web pages. It sits next to Watch, so the app now has six tabs: Watch, Read, Library, Topics, Find and Settings. Before, there were five.",
+                    "Your articles and pages moved from Watch to Read by themselves; their marks, notes and tags came along. Watch now holds only videos and podcasts, so 5 min, 20 min, An hour and Plan an evening pick only things to watch or listen to.",
+                    "Each row in Read shows the picture, the title, the site and how many minutes it takes to read. Once you have started, a thin line and “40 % read” show how far you are; “Read to the end” once you have finished.",
+                    "The Read tab carries a small number: how many articles are waiting, the same as the number on Watch.",
+                    "Tap an article and it opens as a clean reading page: only the words, headings, lists and quotes, in comfortable lines — no adverts, menus or pop-ups.",
+                    "The first time, the app makes this clean copy from the page (it says “Making a clean copy of the page…”). After that the copy is kept, so the article opens without internet — on the other device too.",
+                    "The page remembers where you stopped. Close it, switch to another app or put the phone away, and next time it opens at the same spot — on the iPhone and on the Mac.",
+                    "Keep a thought: at the bottom of the page, write a quote or what you think and press Keep. It remembers where in the text you were, shown as “at 35 %”. Tap “at 35 %” later and the page scrolls back to that spot.",
+                    "The thoughts you kept are listed under the text, in the order they come in the article. Rows in Read and in the Library say how many: “2 kept” (videos still say “2 marks”).",
+                    "Done reading — the full-colour button at the bottom of the page — moves the article to the Library with everything you kept.",
+                    "In the Library, Unread now sends an article back to Read; before, it went to Watch. The message says “Unread — back on Read”, and Undo puts it back in the Library.",
+                    "When there is no clean copy — no internet, a page behind a paywall, or a page that took more than 15 seconds — the page says why in one sentence and offers “Open the page”, which opens it in Safari. A clean copy has “Open the page” under its title too, for the original.",
+                    "Read has its own Add button. A link added there lands where it belongs: an article in Read, a video in Watch.",
+                    "Press and hold a row in Read (right-click on the Mac) for Done reading or Remove.",
+                    "On the Mac, a wide window shows the text on the left, never wider than a comfortable line, with Done reading, Keep a quote or a thought, your notes and tags in a column on the right.",
+                    "How it works: a new part, Read, with a picture (day and night); Watch now says six tabs and that articles are in Read; Library says Unread sends an article back to Read; Topics says how cards are linked (Connected).",
+                    "Signs in this app: four new signs — the indigo colour of Read, the reading line with “% read”, “at 35 %” on a kept thought, and “2 kept”. 20 signs in all; before, 16.",
+                    "Fixed: an old guide text still said linking cards to each other would come in a later version. It has been here since 0.5 (Connected), and How it works now says so under Topics.",
+                ]),
         Release(version: "0.10", date: "2026-12-15",
                 headline: "Clearer marks, and How it works with pictures",
                 lines: [
@@ -147,11 +169,11 @@ enum Guide {
         "YouTube shows its own row of apps first. Scroll it to the end and tap More.",
         "Tap WatchLater. The video is on your list — on the Mac too — before you are back in YouTube.",
         "The first time, WatchLater may be missing from the row: tap More at the end of the app row, switch WatchLater on, and it stays.",
-        "Safari and other apps: Share, then WatchLater. Articles and any page work the same way.",
+        "Safari and other apps: Share, then WatchLater. Articles and any page work the same way — they wait in Read.",
     ]
 
     // MARK: How it works (0.10: pictures + short lines; every detail of the old
-    // paragraphs is in docs/spec.md, "How it works in full")
+    // paragraphs is in docs/spec.md, "How it works in full"; 0.11 adds Read)
 
     private static func N(_ n: Int, _ t: String) -> GuideLine { GuideLine(n: n, text: t) }
     private static func L(_ t: String) -> GuideLine { GuideLine(n: nil, text: t) }
@@ -160,9 +182,10 @@ enum Guide {
         GuidePart(tab: .watch, title: "Watch: your list", picture: "watch", lines: [
             N(1, "5 min, 20 min, An hour: show only what fits the time you have."),
             N(2, "Plan an evening picks a set that fills the minutes you give it."),
-            N(3, "Each card is one thing to watch or read; tap its picture or title to open it."),
+            N(3, "Each card is one video or podcast; tap its picture or title to open it."),
             L("The green Add button at the bottom saves a link — pasted, shared, or Safari's page on the Mac."),
-            L("Five tabs along the bottom, each in its own colour: Watch, Library, Topics, Find, Settings."),
+            L("Articles and pages wait in Read, the indigo tab next to Watch."),
+            L("Six tabs along the bottom, each in its own colour: Watch, Read, Library, Topics, Find, Settings."),
         ]),
         GuidePart(tab: .watch, title: "A card", picture: "card", lines: [
             N(1, "Pick: the circle fills; picked cards get one bar to mark them Watched, Together or Remove at once."),
@@ -170,7 +193,7 @@ enum Guide {
             N(3, "Together: to watch with someone; the Together pill copies one link that plays them all."),
             N(4, "The length; SHORT in grey beside it means a minute or less, kept out of the time slots."),
             N(5, "Your own line about it; tap to write or change it."),
-            N(6, "Watched (Read for an article) moves the card to the Library."),
+            N(6, "Watched moves the card to the Library."),
             N(7, "The tag button gives it tags; each tag becomes a topic."),
             N(8, "The red bin removes it; Undo brings it back for a few seconds."),
         ]),
@@ -179,6 +202,16 @@ enum Guide {
             N(2, "Mark a moment: write what is worth keeping and press Mark — it takes the second the video is at."),
             N(3, "Tap a mark's time to jump back there; tap its words to change them."),
             L("Further down: Notes for anything longer, Tags, What was said, Learn and Connected."),
+        ]),
+        GuidePart(tab: .read, title: "Read: articles and pages", picture: "read", lines: [
+            N(1, "Articles and pages wait here, with the minutes they take to read; tap one to open it."),
+            N(2, "The thin line and “40 % read” show how far you are; “1 kept” counts your thoughts."),
+            N(3, "It opens as clean text, kept on your devices, so it reads without internet."),
+            N(4, "A thought shows where you kept it, “at 35 %”; tap that to go back to the spot."),
+            N(5, "Keep a thought: write a quote or what you think; it keeps your place in the text."),
+            N(6, "Done reading moves the article to the Library."),
+            L("The page opens where you stopped, on the iPhone and on the Mac."),
+            L("No clean copy? One sentence says why, and Open the page opens it in Safari."),
         ]),
         GuidePart(tab: .library, title: "Learn", picture: "learn", lines: [
             N(1, "Summarise makes a short summary, key points and questions — on your device, from what was said."),
@@ -189,12 +222,13 @@ enum Guide {
         GuidePart(tab: .library, title: "Library", picture: "library", lines: [
             N(1, "Look again brings back a few of your old marks each day."),
             N(2, "Everything you have watched or read, grouped by when, with its marks and notes."),
-            N(3, "Unwatch (Unread for an article) sends a card back to Watch, keeping its marks and notes."),
+            N(3, "Unwatch sends a video back to Watch, Unread an article back to Read; marks and notes stay."),
             L("With notes shows only the cards you wrote something about."),
         ]),
         GuidePart(tab: .topics, title: "Topics", picture: "topics", lines: [
             N(1, "Every tag is a topic: tap it to see what is waiting and what is in the Library."),
             L("A topic's page lists related topics — the ones that share cards with it."),
+            L("To link one card to another, use Connected on a card's page."),
         ]),
         GuidePart(tab: .find, title: "Find", picture: "find", lines: [
             N(1, "Type two letters or more: titles, channels, tags, your marks, your notes and what was said."),
@@ -234,6 +268,7 @@ enum Guide {
         ]),
         GuidePart(tab: .settings, title: "On the Mac", lines: [
             L("A card opens in its own window; make it big and the page goes side by side."),
+            L("A wide article shows the text on the left and your thoughts and notes on the right."),
             L("YouTube's ⤢ button shows the video full screen; Escape comes back."),
         ]),
         GuidePart(tab: .settings, title: "One list on both devices", lines: [
@@ -243,7 +278,7 @@ enum Guide {
         ]),
     ]
 
-    // MARK: Signs in this app (0.10) — one meaning per mark and colour.
+    // MARK: Signs in this app (0.10; 0.11 adds Read) — one meaning per mark and colour.
 
     static let signs: [GuideSign] = [
         GuideSign(id: "pick", meaning: "Pick this card for a bulk action; the circle fills when picked.",
@@ -276,9 +311,29 @@ enum Guide {
                   mark: AnyView(Text("→  ←  ↔").font(.system(size: 17, weight: .semibold)).foregroundStyle(Paper.ink))),
         GuideSign(id: "cross", meaning: "Close, clear, or remove a link you made.",
                   mark: AnyView(CrossMark(size: 15).foregroundStyle(Paper.ink))),
-        GuideSign(id: "tabs", meaning: "Colours of the tabs: green Watch, ochre Library, purple Topics, blue Find, slate Settings.",
+        GuideSign(id: "kept", meaning: "How many thoughts you kept from an article; a video says marks.",
+                  mark: AnyView(HStack(spacing: 6) {
+                      PencilMark().foregroundStyle(TabTheme.read.accent)
+                      Text("2 kept").font(Type.small).foregroundStyle(TabTheme.read.ink)
+                  })),
+        GuideSign(id: "progress", meaning: "How far you have read an article; “Read to the end” once finished.",
+                  mark: AnyView(HStack(spacing: 6) {
+                      ProgressLine(value: 0.4).frame(width: 44)
+                      Text("40 % read").font(.footnote).foregroundStyle(TabTheme.read.ink)
+                  }.environment(\.theme, .read))),
+        GuideSign(id: "place", meaning: "Where in the text you kept a thought; tap it to go back there.",
+                  mark: AnyView(HStack(spacing: 5) {
+                      PageMark(size: 14, weight: 1.6)
+                      Text("at 35 %").font(Type.badge)
+                  }
+                  .foregroundStyle(TabTheme.read.ink)
+                  .padding(.horizontal, 9).padding(.vertical, 6)
+                  .background(Capsule().fill(TabTheme.read.soft)))),
+        GuideSign(id: "read", meaning: "Indigo: Read, the tab of articles and pages. This colour means Read only.",
+                  mark: AnyView(Glyph(art: GlyphArt.read, size: 24).foregroundStyle(TabTheme.read.accent))),
+        GuideSign(id: "tabs", meaning: "Colours of the tabs: green Watch, indigo Read, ochre Library, purple Topics, blue Find, slate Settings.",
                   mark: AnyView(HStack(spacing: 3) {
-                      ForEach([TabTheme.watch, .library, .topics, .find, .settings], id: \.accent) { t in
+                      ForEach([TabTheme.watch, .read, .library, .topics, .find, .settings], id: \.accent) { t in
                           Circle().fill(t.accent).frame(width: 14, height: 14)
                       }
                   })),
