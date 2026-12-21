@@ -86,7 +86,7 @@ struct ItemView: View {
             if now != .active { keepReadingPosition(); store.flushReadingFiles() }
         }
         .onReceive(NotificationCenter.default.publisher(for: ItemView.willQuit)) { _ in
-            keepReadingPosition(); store.flushReadingFiles()
+            keepReadingPosition(); store.flushReadingFiles(atQuit: true)
         }
         .onDisappear {
             saveWork?.cancel()

@@ -40,6 +40,10 @@ final class Store: ObservableObject {
     /// only in iCloud): written, merged, at the next look at the shelf.
     private var pendingPlaces: [String: ReadingPosition] = [:]
     private var pendingMarks: [String: [String: Double]] = [:]
+    /// Ids whose pending place / mark places are already queued, so a second
+    /// look at the shelf does not queue them again (round 4, finding B).
+    private var placesInFlight: Set<String> = []
+    private var marksInFlight: Set<String> = []
     /// Each place or mark-place file's date at the last look, so unchanged files are skipped.
     private var shelfDates: [String: Date] = [:]
     private var scanning = false
@@ -299,10 +303,12 @@ final class Store: ObservableObject {
 
     private func writePlace(_ id: String, _ mine: ReadingPosition) {
         let shelf = readingShelf
+        placesInFlight.insert(id)
         readingQueue.async { [weak self] in
             let onFile = shelf.setPosition(id, mine)
             Task { @MainActor in
                 guard let self else { return }
+                self.placesInFlight.remove(id)
                 // Only in iCloud and not here in time: keep it for the next look.
                 guard let onFile else { self.pendingPlaces[id] = mine; return }
                 if self.pendingPlaces[id] == mine { self.pendingPlaces[id] = nil }
@@ -314,10 +320,12 @@ final class Store: ObservableObject {
 
     private func writeMarkPlaces(_ id: String, _ places: [String: Double]) {
         let shelf = readingShelf
+        marksInFlight.insert(id)
         readingQueue.async { [weak self] in
             let ok = shelf.setMarkPlaces(id, places)
             Task { @MainActor in
                 guard let self else { return }
+                self.marksInFlight.remove(id)
                 if ok {
                     for k in places.keys { self.pendingMarks[id]?[k] = nil }
                     if self.pendingMarks[id]?.isEmpty == true { self.pendingMarks[id] = nil }
@@ -330,8 +338,10 @@ final class Store: ObservableObject {
 
     /// Waits for the reading files waiting to be written — the app is going to
     /// the background or quitting (round 3, finding 3). On the iPhone the queue
-    /// drains inside background time; on the Mac it is waited for.
-    func flushReadingFiles() {
+    /// drains inside background time; on the Mac it is waited for only at quit,
+    /// and never longer than 1.5 s, so an offline iCloud file cannot freeze the
+    /// window (round 4, finding A).
+    func flushReadingFiles(atQuit: Bool = false) {
         #if os(iOS)
         var task = UIBackgroundTaskIdentifier.invalid
         task = UIApplication.shared.beginBackgroundTask(withName: "Reading place") {
@@ -341,7 +351,11 @@ final class Store: ObservableObject {
             DispatchQueue.main.async { if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid } }
         }
         #else
-        readingQueue.sync {}
+        guard atQuit else { return }
+        let done = DispatchGroup()
+        done.enter()
+        readingQueue.async { done.leave() }
+        _ = done.wait(timeout: .now() + 1.5)
         #endif
     }
 
@@ -362,8 +376,8 @@ final class Store: ObservableObject {
         scanning = false
         shelfDates = s.dates
         // What could not be written last time, merged in now.
-        for (id, p) in pendingPlaces { writePlace(id, p) }
-        for (id, m) in pendingMarks { writeMarkPlaces(id, m) }
+        for (id, p) in pendingPlaces where !placesInFlight.contains(id) { writePlace(id, p) }
+        for (id, m) in pendingMarks where !marksInFlight.contains(id) { writeMarkPlaces(id, m) }
         for (id, p) in s.positions { adoptPosition(id, p) }
         guard !s.marks.isEmpty else { return }
         for (id, m) in s.marks { markPlaces[id, default: [:]].merge(m) { mine, _ in mine } }
