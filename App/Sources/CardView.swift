@@ -142,13 +142,14 @@ struct CardView: View {
 
     /// The length in the bottom-right corner — or "How long?" when it is not known.
     @ViewBuilder private var lengthBadge: some View {
+        // 0.12: an article's time is its clean copy's, the same as on Read.
         if let badge = video.kind.isTimed ? Clock.badge(video.seconds)
-                                          : video.seconds.map({ "\(max(1, $0 / 60)) min read" }) {
+                                          : ReadTime.articleMinutes(video, words: store.readWords).map({ "\($0) min" }) {
             Text(badge).font(Type.badge).foregroundStyle(.white).lineLimit(1).fixedSize()
                 .padding(.horizontal, 7).padding(.vertical, 3)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.75)))
                 .accessibilityIdentifier("wl-length-\(video.id)")
-        } else {
+        } else if video.kind.isTimed {
             Button { lengthDraft = ""; askingLength = true } label: {
                 Text("How long?").font(Type.badge).foregroundStyle(Paper.onAccent)
                     .padding(.horizontal, 7).padding(.vertical, 3)

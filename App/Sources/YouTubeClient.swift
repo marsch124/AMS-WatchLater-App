@@ -55,9 +55,13 @@ actor YouTubeClient {
 
     /// At most `cap` bytes of a page, and the character set the server names.
     /// A huge page is cut off rather than read whole (0.11 review, finding 9).
-    private func getCapped(_ url: String, cap: Int) async throws -> (Data, String?) {
+    /// `wifiOnly` (0.12, the copies made in the background): never over
+    /// mobile data or a personal hotspot, and never in Low Data Mode.
+    private func getCapped(_ url: String, cap: Int, wifiOnly: Bool = false) async throws -> (Data, String?) {
         guard let u = URL(string: url) else { throw URLError(.badURL) }
-        let (bytes, resp) = try await session.bytes(from: u)
+        var req = URLRequest(url: u)
+        if wifiOnly { req.allowsExpensiveNetworkAccess = false; req.allowsConstrainedNetworkAccess = false }
+        let (bytes, resp) = try await session.bytes(for: req)
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
@@ -81,8 +85,8 @@ actor YouTubeClient {
 
     /// A page's HTML, for the reading copy (0.11), in the page's own character
     /// set. Nil when it cannot be had.
-    func html(_ url: String) async -> String? {
-        guard let (data, charset) = try? await getCapped(url, cap: YouTubeClient.pageCap) else { return nil }
+    func html(_ url: String, wifiOnly: Bool = false) async -> String? {
+        guard let (data, charset) = try? await getCapped(url, cap: YouTubeClient.pageCap, wifiOnly: wifiOnly) else { return nil }
         return Readability.text(data, encodingName: charset)
     }
 

@@ -287,9 +287,10 @@ struct ItemView: View {
                 // covers the Mark button (CI's iPhone found that), and Return is
                 // where the thumb already is.
                 TextField(v.kind.isTimed ? "What is worth keeping here?" : "A quote, or what you think",
-                          text: $markText, axis: quoteAt != nil ? .vertical : .horizontal)
-                    // A quoted paragraph (0.12) gets room to be trimmed.
-                    .lineLimit(quoteAt != nil ? 1...10 : 1...1)
+                          text: $markText, axis: .vertical)
+                    // A quoted paragraph (0.12) gets room to be trimmed; one axis
+                    // always, so the box keeps its focus when it grows.
+                    .lineLimit(quoteAt != nil ? 1...10 : 1...3)
                     .textFieldStyle(.plain).font(Type.body).foregroundStyle(Paper.ink)
                     .submitLabel(.done)
                     .padding(10)
@@ -312,12 +313,19 @@ struct ItemView: View {
                     Text("Kept at \(Int((q * 100).rounded())) % — where the paragraph starts")
                         .font(Type.small).foregroundStyle(Paper.inkSoft)
                     Spacer(minLength: 0)
-                    Button("Cancel") { markText = ""; markMissing = nil; quoteAt = nil; focus = nil }
+                    Button("Cancel") { markText = ""; markMissing = nil; quoteAt = nil; keeping = false; focus = nil }
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Paper.accent).buttonStyle(.plain)
                         .keyboardShortcut(.cancelAction)
                         .accessibilityIdentifier("wl-mark-cancel")
                 } else if case .ready = reading {
-                    KeepsPlace(tracker: tracker)
+                    VStack(alignment: .leading, spacing: 2) {
+                        KeepsPlace(tracker: tracker)
+                        #if os(macOS)
+                        Text("Or right-click a paragraph to quote it").font(Type.small).foregroundStyle(Paper.inkSoft)
+                        #else
+                        Text("Or hold a paragraph to quote it").font(Type.small).foregroundStyle(Paper.inkSoft)
+                        #endif
+                    }
                 }
             }
             if let markMissing {
@@ -353,6 +361,7 @@ struct ItemView: View {
         store.addMark(to: v.id, seconds: seconds, text: text,
                       at: v.kind.isReading && reading.copy != nil ? (quoteAt ?? tracker.at) : nil)
         quoteAt = nil
+        keeping = false
         markText = ""
         markTime = ""
         markMissing = nil

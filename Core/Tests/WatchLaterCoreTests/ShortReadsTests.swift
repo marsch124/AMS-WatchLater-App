@@ -55,4 +55,39 @@ final class ShortReadsTests: XCTestCase {
         // The clock was set back: the card is not locked out for ever.
         XCTAssertTrue(CopyRetry.isDue(offline, now: t0.addingTimeInterval(-86_400)))
     }
+
+    func testOneReadingTimePerArticleAndNoSumWithGaps() {
+        var a = Video(videoId: nil, url: "https://example.com/a", title: "a", kind: .article); a.id = "a"
+        var b = Video(videoId: nil, url: "https://example.com/b", title: "b", kind: .article); b.id = "b"
+        var v = Video(videoId: "x", url: "https://youtu.be/x", title: "v", seconds: 600); v.id = "v"
+        let words = ["a": 500, "v": 5_000]
+        XCTAssertEqual(ReadTime.articleMinutes(a, words: words), 3)
+        XCTAssertNil(ReadTime.articleMinutes(b, words: words), "no copy: no time")
+        XCTAssertNil(ReadTime.articleMinutes(v, words: words), "a video keeps its play length")
+        XCTAssertNil(ReadTime.totalMinutes([a, b], words: words), "one without a copy: count only")
+        XCTAssertEqual(ReadTime.totalMinutes([a], words: words), 3)
+    }
+
+    func testTwoCopiesOfOneCardKeepTheFullerThenTheNewer() {
+        let t0 = Date(timeIntervalSince1970: 0)
+        let teaser = ReadingCopy(id: "a", url: "u", blocks: [ReadBlock(.paragraph, "subscribe to read")], fetchedAt: t0.addingTimeInterval(9))
+        let full = ReadingCopy(id: "a", url: "u", blocks: [ReadBlock(.paragraph, "the whole article is here today")], fetchedAt: t0)
+        XCTAssertEqual(ReadingCopy.best([teaser, full]), full)
+        let newer = ReadingCopy(id: "a", url: "u", blocks: full.blocks, fetchedAt: t0.addingTimeInterval(5))
+        XCTAssertEqual(ReadingCopy.best([full, newer]), newer)
+    }
+
+    func testAnotherDeviceWaitsTenMinutesAfterTheSave() {
+        let saved = Date(timeIntervalSince1970: 1_000)
+        XCTAssertTrue(CopyRetry.mayMake(savedAt: saved, savedHere: true, now: saved))
+        XCTAssertFalse(CopyRetry.mayMake(savedAt: saved, savedHere: false, now: saved.addingTimeInterval(9 * 60)))
+        XCTAssertTrue(CopyRetry.mayMake(savedAt: saved, savedHere: false, now: saved.addingTimeInterval(10 * 60)))
+    }
+
+    func testOfflineOrInterruptedTriesAreNotCounted() {
+        let now = Date(timeIntervalSince1970: 0)
+        XCTAssertNil(CopyRetry.record(.noPage, online: false, interrupted: false, now: now))
+        XCTAssertNil(CopyRetry.record(.noPage, online: true, interrupted: true, now: now))
+        XCTAssertEqual(CopyRetry.record(.noText, online: true, interrupted: false, now: now), CopyTry(at: now, outcome: .noText))
+    }
 }

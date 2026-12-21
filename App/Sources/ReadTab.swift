@@ -10,7 +10,7 @@ struct ReadTab: View {
     @EnvironmentObject private var store: Store
     @State private var opened: OpenItem?
     @State private var adding = false
-    /// 0.12: "Under 5 min" — only the short reads.
+    /// 0.12: "5 min or less" — only the short reads.
     @State private var shortOnly = false
 
     var body: some View {
@@ -20,16 +20,16 @@ struct ReadTab: View {
         ZStack(alignment: .bottom) {
             TabScreen {
                 ScreenTitle(title: "Read", identifier: "wl-screen-read") {
-                    // The same minutes as the rows: only copies that are there count.
-                    let mins = rows.compactMap { store.readWords[$0.id].map { ReadTime.minutes(words: $0) } }.reduce(0, +)
-                    Text(mins > 0 ? "\(rows.count) · \(mins) min" : "\(rows.count)")
+                    // The rows' own minutes, summed only when every row has one.
+                    let mins = ReadTime.totalMinutes(rows, words: store.readWords)
+                    Text(mins.map { "\(rows.count) · \($0) min" } ?? "\(rows.count)")
                         .font(Type.small).foregroundStyle(Paper.accentInk)
                         .accessibilityIdentifier("wl-read-tally")
                 }
                 if !all.isEmpty {
                     HStack(spacing: 8) {
                         Pill(title: "All", on: !shortOnly, identifier: "wl-read-all") { shortOnly = false }
-                        Pill(title: "Under 5 min", on: shortOnly, identifier: "wl-read-short") { shortOnly = true }
+                        Pill(title: "5 min or less", on: shortOnly, identifier: "wl-read-short") { shortOnly = true }
                         Spacer(minLength: 0)
                     }
                 }
@@ -39,14 +39,13 @@ struct ReadTab: View {
                               identifier: "wl-read-empty")
                 } else if rows.isEmpty {
                     // Why the short list is empty, in one sentence.
-                    let waiting = all.contains { store.copyPending($0.id) }
                     EmptyNote(art: GlyphArt.read,
-                              title: waiting ? "No short reads yet — copies are still being made" : "No reads under 5 minutes",
+                              title: store.shortEmptyReason(all),
                               text: "All shows every article.",
                               identifier: "wl-read-short-empty")
                 } else {
                     ForEach(rows) { v in
-                        ReadRow(item: v, words: store.readWords[v.id], progress: store.readAt[v.id]) { opened = OpenItem(id: v.id) }
+                        ReadRow(item: v, minutes: ReadTime.articleMinutes(v, words: store.readWords), progress: store.readAt[v.id]) { opened = OpenItem(id: v.id) }
                             .contextMenu {
                                 Button("Done reading") { store.setWatched(v, true) }
                                 Button("Remove", role: .destructive) { store.bin(v) }
@@ -87,8 +86,8 @@ struct ReadTab: View {
 /// One article waiting: as tall as its words.
 struct ReadRow: View {
     let item: Video
-    /// The clean copy's words (0.12); nil while there is no copy — then no time is shown.
-    let words: Int?
+    /// The clean copy's reading time (0.12); nil while there is no copy — then no time is shown.
+    let minutes: Int?
     /// How far he has read (0 … 1); nil before he has started.
     let progress: Double?
     let open: () -> Void
@@ -132,7 +131,7 @@ struct ReadRow: View {
         if !item.channel.isEmpty { parts.append(item.channel) }
         else if let h = Page.host(of: item.url) { parts.append(h) }
         // The reading time of the clean copy itself — nothing until it is there.
-        if let t = ReadTime.label(words: words) { parts.append(t) }
+        if let m = minutes { parts.append("\(m) min") }
         return parts.joined(separator: " · ")
     }
 }

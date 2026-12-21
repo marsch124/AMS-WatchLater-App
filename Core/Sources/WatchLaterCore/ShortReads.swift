@@ -22,6 +22,22 @@ public enum ReadTime {
         words.map { "\(minutes(words: $0)) min" }
     }
 
+    /// THE reading time of an article or page, everywhere in the app (the
+    /// Read rows, the Library's badge, Settings): its clean copy's minutes, or
+    /// nil while there is no copy. Things that play keep their play length.
+    public static func articleMinutes(_ v: Video, words: [String: Int]) -> Int? {
+        guard v.kind.isReading, let w = words[v.id] else { return nil }
+        return minutes(words: w)
+    }
+
+    /// Read's heading: the sum of the minutes, only when every article has a
+    /// copy — never a sum that leaves some out. Nil: show only the count.
+    public static func totalMinutes(_ items: [Video], words: [String: Int]) -> Int? {
+        var sum = 0
+        for v in items { guard let m = articleMinutes(v, words: words) else { return nil }; sum += m }
+        return items.isEmpty ? nil : sum
+    }
+
     /// A short read: the copy exists and takes 5 minutes or less.
     public static func isShort(words: Int?) -> Bool {
         guard let w = words else { return false }
@@ -70,6 +86,23 @@ public enum CopyRetry {
         guard let last, let due = dueAt(last) else { return true }
         if last.at > now.addingTimeInterval(60) { return true }
         return now >= due
+    }
+
+    /// The device that saved a card makes its copy at once; another device
+    /// (or a new phone catching up) waits until 10 minutes after the card was
+    /// saved, so the saving device's copy can arrive through iCloud first.
+    public static let otherDeviceWait: TimeInterval = 10 * 60
+
+    public static func mayMake(savedAt: Date, savedHere: Bool, now: Date) -> Bool {
+        savedHere || now >= savedAt.addingTimeInterval(otherDeviceWait)
+    }
+
+    /// What a try that did not give a copy leaves behind: nothing when the
+    /// device was offline or the app was sent away mid-fetch — that is not the
+    /// page's fault, so it is not counted.
+    public static func record(_ outcome: CopyTry.Outcome, online: Bool, interrupted: Bool, now: Date) -> CopyTry? {
+        guard online, !interrupted else { return nil }
+        return CopyTry(at: now, outcome: outcome)
     }
 
     /// The soonest moment any of these cards may be tried again.

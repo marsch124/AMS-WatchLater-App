@@ -44,6 +44,15 @@ public struct ReadingCopy: Codable, Equatable, Sendable {
 
     public var words: Int { wordCount ?? ReadingCopy.count(blocks) }
 
+    /// Two devices made a copy of the same card at once and iCloud kept both:
+    /// the one with the most words stays (a teaser or a cookie wall is
+    /// shorter); with as many words, the newer one.
+    public static func best(_ all: [ReadingCopy]) -> ReadingCopy? {
+        all.filter { !$0.blocks.isEmpty }.max { a, b in
+            a.words != b.words ? a.words < b.words : a.fetchedAt < b.fetchedAt
+        }
+    }
+
     /// The reading time (0.12): words ÷ 220, rounded up, never under one.
     public var minutes: Int { ReadTime.minutes(words: words) }
 
@@ -187,14 +196,17 @@ public struct ReadingShelf: Sendable {
     }
 
     /// Writes a whole file (a copy, a spare) without reading what is there.
-    private func replace(_ url: URL, _ data: Data?) {
-        guard let data else { return }
-        onQueue {
+    @discardableResult
+    private func replace(_ url: URL, _ data: Data?) -> Bool {
+        guard let data else { return false }
+        return onQueue {
             var err: NSError?
+            var ok = false
             NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &err) { u in
                 try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? data.write(to: u, options: .atomic)
+                ok = (try? data.write(to: u, options: .atomic)) != nil
             }
+            return ok && err == nil
         }
     }
 
@@ -257,7 +269,9 @@ public struct ReadingShelf: Sendable {
     }
 
     /// Replaces the copy (off the main thread; the old one is never read first).
-    public func write(_ c: ReadingCopy) {
+    /// Answers whether it is on disk now.
+    @discardableResult
+    public func write(_ c: ReadingCopy) -> Bool {
         replace(copyURL(c.id), try? JSONEncoder.watchLater.encode(c))
     }
 
@@ -266,16 +280,16 @@ public struct ReadingShelf: Sendable {
     /// still in iCloud. An existing copy is replaced only by "Make a new copy".
     /// Answers whether it was written. Call it on `ReadingShelf.queue`.
     @discardableResult
-    public func writeIfMissing(_ c: ReadingCopy) -> Bool {
+    public func writeIfMissing(_ c: ReadingCopy, replacingUnreadable: Bool = false) -> Bool {
         onQueue {
-            // A file there that does not read (cut short, empty) is no copy.
             switch CloudFile.state(copyURL(c.id)) {
             case .inCloud: return false
-            case .here: if read(c.id) != nil { return false }
+            // A file there counts as a copy, even one that does not read —
+            // only opening the card (which shows why) may replace that one.
+            case .here: if !replacingUnreadable || read(c.id) != nil { return false }
             case .none: break
             }
-            write(c)
-            return true
+            return write(c)
         }
     }
 
@@ -295,6 +309,8 @@ public struct ReadingShelf: Sendable {
             try? FileManager.default.startDownloadingUbiquitousItem(at: u)
             return .inCloud
         case .here:
+            // Two devices made a copy at once: the better one stays (0.12).
+            if ReadingShelf.hasConflicts(u) { settleConflicts(u, ReadingCopy.self, merge: ReadingCopy.best) }
             let date = copyDate(id) ?? .distantPast
             if let knownDate, knownDate == date { return .unchanged }
             guard let c = read(id) else { return .none }

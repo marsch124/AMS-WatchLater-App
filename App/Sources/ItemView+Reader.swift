@@ -298,13 +298,26 @@ extension ItemView {
                 ForEach(ReadRowItem.rows(copy)) { row in
                     ReadBlockView(block: row.block)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        // 0.12: hold (iPhone) or right-click (Mac) a paragraph to keep it as a thought.
+                        #if os(macOS)
+                        // The Mac: no text selection on the text, so a right-click
+                        // opens this menu and not the system's own (Copy is here).
+                        .contextMenu {
+                            if row.block.kind != .heading {
+                                Button("Keep as a thought") { quoteAsThought(copy, block: row.index) }
+                                    .accessibilityIdentifier("wl-reader-quote")
+                            }
+                            Button("Copy paragraph") { Clipboard.set(row.block.text) }
+                                .accessibilityIdentifier("wl-reader-copy")
+                        }
+                        #else
+                        // 0.12: hold a paragraph to keep it as a thought.
                         .contextMenu {
                             if row.block.kind != .heading {
                                 Button("Keep as a thought") { quoteAsThought(copy, block: row.index) }
                                     .accessibilityIdentifier("wl-reader-quote")
                             }
                         }
+                        #endif
                         .background(GeometryReader { g in
                             Color.clear.preference(key: BlockFramesKey.self, value: [row.index: g.frame(in: .named("reader"))])
                         })
@@ -323,7 +336,9 @@ extension ItemView {
                         }
                 }
             }
+            #if os(iOS)
             .textSelection(.enabled)
+            #endif
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("wl-reader-text")
         }
@@ -335,9 +350,10 @@ extension ItemView {
             if reading.copy != nil { ReadProgress(tracker: tracker) }
             if keeping {
                 HStack(alignment: .bottom, spacing: 8) {
-                    // A quote is long: then the box grows, so it can be trimmed.
-                    TextField("A quote, or what you think", text: $markText, axis: quoteAt != nil ? .vertical : .horizontal)
-                        .lineLimit(quoteAt != nil ? 1...8 : 1...1)
+                    // A quote is long: then the box grows, so it can be trimmed
+                    // (one axis always, so the box keeps its focus).
+                    TextField("A quote, or what you think", text: $markText, axis: .vertical)
+                        .lineLimit(quoteAt != nil ? 1...8 : 1...3)
                         .textFieldStyle(.plain).font(.body).foregroundStyle(Paper.ink)
                         .submitLabel(.done)
                         .padding(10)
@@ -362,6 +378,11 @@ extension ItemView {
                     Text(markMissing).font(.footnote).foregroundStyle(Paper.amber)
                 }
             } else {
+                if reading.copy != nil {
+                    // The hold is not visible: the screen says it (0.12).
+                    Text("Or hold a paragraph to quote it").font(.footnote).foregroundStyle(Paper.inkSoft)
+                        .accessibilityIdentifier("wl-reader-quote-hint")
+                }
                 HStack(spacing: 10) {
                     QuietButton(identifier: "wl-reader-keep") {
                         keepAt = tracker.at; quoteAt = nil; keeping = true; focus = .text
@@ -404,7 +425,10 @@ extension ItemView {
     func quoteAsThought(_ copy: ReadingCopy, block i: Int) {
         guard copy.blocks.indices.contains(i) else { return }
         let at = copy.measure.starts[i]
-        markText = Quote.thought(from: copy.blocks[i].text)
+        let quote = Quote.thought(from: copy.blocks[i].text)
+        // A thought already being written is never thrown away: the quote goes under it.
+        let draft = markText.trimmingCharacters(in: .whitespacesAndNewlines)
+        markText = draft.isEmpty ? quote : draft + "\n" + quote
         markMissing = nil
         quoteAt = at
         keepAt = at

@@ -39,10 +39,17 @@ struct WatchLaterApp: App {
             .onChange(of: phase) { _, now in
                 // Coming back to the app is the moment to hear what the
                 // other device did, and to take in what the share sheet left.
+                #if os(iOS)
                 // 0.12: the copies made in the background stop when the app leaves.
                 store.setActive(now == .active)
+                #endif
                 if now == .active { store.reload() }
             }
+            #if os(macOS)
+            // The Mac: the app in front or not (its scene phase does not say so reliably).
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.setActive(true) }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in store.setActive(false) }
+            #endif
     }
 
     /// amswatchlater://add?url=… — the door for Raycast and the old Dock button.

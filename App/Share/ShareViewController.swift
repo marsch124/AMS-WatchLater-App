@@ -58,6 +58,12 @@ final class ShareViewController: UIViewController {
             let file = LibraryFile(url: cloud.appendingPathComponent("Documents/watchlater.json"))
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
             file.addBare(url: link, version: version)
+            // 0.12: this device saved it, so this device makes its clean copy at once.
+            if let note = fm.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroup)?
+                .appendingPathComponent("saved-here.txt") {
+                let old = (try? String(contentsOf: note, encoding: .utf8)) ?? ""
+                try? (old + link + "\n").write(to: note, atomically: true, encoding: .utf8)
+            }
             return true
         }
         guard let inbox = fm.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroup)?
