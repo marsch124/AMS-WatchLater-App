@@ -82,6 +82,14 @@ The first line of Settings > How it works, "Course: learn it with a practice scr
 ## Version 0.9.2 (1 Dec 2026): the Mac file name
 The Mac app's file is named "AMS WatchLater.app" (PRODUCT_NAME, with a space). Module and executable keep the name AMSWatchLater; bundle ids, the iCloud list, settings and the iPhone name are unchanged. What's new has a 0.9.2 entry.
 
+## Version 0.12 (21 Dec 2026): copies at save time, short reads, quotes
+The clean copy of an article is made in the background soon after it is saved (one at a
+time; a failed page is tried again after an hour, a page without clean text after a day).
+Each Read row shows its reading time ("6 min", words ÷ 220, rounded up) once the copy is
+there, with All / Under 5 min filters. Hold a paragraph (right-click on the Mac) and choose
+"Keep as a thought" to keep it as a quoted thought at its place.
+Every detail: `docs/spec.md`, chapter "Version 0.12".
+
 ## Version 0.11 (21 Dec 2026): Read later
 A sixth tab, Read (indigo), for articles and pages: a clean reading copy kept offline in
 `Reading/` beside the list, the place he left off, thoughts kept "at 35 %", Done reading.

@@ -24,6 +24,26 @@ enum Guide {
 
     /// Newest first. Every release adds an entry — never edits an old one.
     static let releases: [Release] = [
+        Release(version: "0.12", date: "2026-12-21",
+                headline: "Clean copies by themselves, short reads, and quotes",
+                lines: [
+                    "New: the clean copy of an article is now made by itself soon after you save it — from Add, from the share sheet, or on your other device. Before, it was made only the first time you opened the article.",
+                    "The copies are made one at a time, quietly in the background, while the app is open. When you leave the app they stop; a copy that is almost done is still saved.",
+                    "No internet, or a page that does not answer: the app tries that article again later, at most once an hour. A page with no clean text (the one that says “Open the page”) is tried at most once a day.",
+                    "If you open an article while its copy is being made, the page simply waits for that same copy — it is never made twice. A copy that is there is never replaced, except by Make a new copy.",
+                    "New: each row in Read shows how long the article takes to read, like “6 min”, once its clean copy is there. Without a copy the row shows no time at all — never “0 min”.",
+                    "Changed: the reading time now comes from the clean copy itself, at 220 words a minute, rounded up, at least 1 minute. Before, it was the page's own guess taken when you saved it (for example “11 min read”), at 230 words a minute.",
+                    "Changed: the number beside Read's heading adds up the same minutes the rows show; with no copy yet it shows only how many articles wait. The reading page shows the same “6 min” under its title.",
+                    "New: two buttons under Read's heading, All and Under 5 min. Under 5 min shows only the articles whose copy takes five minutes or less.",
+                    "When Under 5 min has nothing, one sentence says why: “No short reads yet — copies are still being made”, or “No reads under 5 minutes”.",
+                    "New: press and hold a paragraph while reading (right-click on the Mac) and choose Keep as a thought. The paragraph lands in the thought box in “curly quotes”, ready to trim or to add your own words.",
+                    "The quoted thought is kept where that paragraph starts, shown as “at 15 %”, and Keep saves it like any thought. Cancel keeps nothing, just like Cancel on Keep a thought.",
+                    "A very long paragraph is cut at about 600 letters, at the end of a word, and ends with “…”.",
+                    "The quote is kept in the thought's own words, so a device still on 0.10 or 0.11 shows it too.",
+                    "While quoting, the thought box grows to show several lines; on the Mac the box also has a Cancel (Escape) and says where the paragraph starts.",
+                    "How it works: the Read part has a new picture (day and night) with the two buttons and “6 min”, and new lines on copies made by themselves and on Keep as a thought.",
+                    "Signs in this app: one new sign, “6 min” — the reading time of the clean copy. 21 signs in all; before, 20.",
+                ]),
         Release(version: "0.11", date: "2026-12-21",
                 headline: "Read later: a tab of its own for articles",
                 lines: [
@@ -208,12 +228,15 @@ enum Guide {
             L("Further down: Notes for anything longer, Tags, What was said, Learn and Connected."),
         ]),
         GuidePart(tab: .read, title: "Read: articles and pages", picture: "read", lines: [
-            N(1, "Articles and pages wait here, with the minutes they take to read; tap one to open it."),
-            N(2, "The thin line and “40 % read” show how far you are; “1 kept” counts your thoughts."),
-            N(3, "It opens as clean text, kept on your devices, so it reads without internet."),
-            N(4, "A thought shows where you kept it, “at 35 %”; tap that to go back to the spot."),
-            N(5, "Keep a thought: write a quote or what you think; it keeps your place in the text."),
-            N(6, "Done reading moves the article to the Library."),
+            N(1, "All shows every article; Under 5 min only those that take five minutes or less."),
+            N(2, "Each row says how long it takes, “6 min”, once its clean copy is made; tap to open."),
+            N(3, "The thin line and “40 % read” show how far you are; “1 kept” counts your thoughts."),
+            N(4, "It opens as clean text, kept on your devices, so it reads without internet."),
+            N(5, "A thought shows where you kept it, “at 35 %”; tap that to go back to the spot."),
+            N(6, "Keep a thought: write a quote or what you think; it keeps your place in the text."),
+            N(7, "Done reading moves the article to the Library."),
+            L("The clean copy is made by itself after you save, one at a time, while the app is open."),
+            L("Hold a paragraph (right-click on the Mac) and choose Keep as a thought to quote it."),
             L("The page opens where you stopped, on the iPhone and on the Mac."),
             L("No clean copy? One sentence says why, and Open the page opens it in Safari."),
             L("Under the title, Make a new copy fetches the page again; if it fails, the old copy stays."),
@@ -321,6 +344,8 @@ enum Guide {
                       PencilMark().foregroundStyle(TabTheme.read.accent)
                       Text("2 kept").font(Type.small).foregroundStyle(TabTheme.read.ink)
                   })),
+        GuideSign(id: "readtime", meaning: "How long an article takes to read; shown once its clean copy is made.",
+                  mark: AnyView(Text("6 min").font(Type.small).foregroundStyle(Paper.inkSoft))),
         GuideSign(id: "progress", meaning: "How far you have read an article; “Read to the end” once finished.",
                   mark: AnyView(HStack(spacing: 6) {
                       ProgressLine(value: 0.4).frame(width: 44)

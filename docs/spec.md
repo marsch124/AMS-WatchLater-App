@@ -2,6 +2,47 @@
 
 This file is the app's written description. How it works inside the app is short (pictures + one-sentence lines); every detail lives here.
 
+## Version 0.12 (21 Dec 2026) — copies at save time, short reads, quotes as thoughts
+
+His picks (21 Dec 2026): all three of the Read later follow-ups.
+
+### 1. The clean copy is made at save time
+- Every card on the Read tab (live, not done) without a clean copy gets one made by the app, without being opened: a card saved in the app (Add, the paste box, Raycast's link), one from the share extension (taken in from the inbox, or written by it into the list), and one saved on the other device (found when the list changes or the app comes to the front).
+- When it runs: at launch, every time the app comes to the front, and whenever a Read card the app has not seen before appears in the list (`Store.take` compares the open Read ids with `seenReadIDs`). Never in a test run (`-uiTesting` is offline).
+- **One at a time**, newest first, off the main thread, with a 1 s pause between pages (`Store.runMaker`). Before each card it looks at the shelf off the main thread: a copy already there, or still in iCloud, is never made again.
+- **The same path as opening** a card: `Store.makeCopy` (fetch within 15 s → `Readability.extract` → write). While a copy is being made for a card, a second ask — the page opening, or the maker — waits for the same work (`copyJobs`), so there are never two fetches or two writes for one card.
+- **Never over an existing copy**: such copies are written with `ReadingShelf.writeIfMissing`, on the reading queue: nothing is written when a copy is there and reads, or is still only in iCloud (made on the other device meanwhile). A file that is there but does not read (cut short, empty) counts as no copy. Only **Make a new copy** (and its Undo) replaces a copy (`ReadingShelf.write`).
+- **Retry rules** (Core `CopyRetry`, a pure function of the last try and the clock):
+  - the page did not load (no internet, a time-out, no answer): tried again at most **once an hour** per card (`CopyTry.Outcome.noPage`);
+  - the page has no clean text (the reading page offers "Open the page"): at most **once a day** (`.noText`);
+  - a try dated more than a minute in the future (the clock was set back) does not lock the card out;
+  - each card is tried at most once per run, so there is never a tight loop; while the app is in front, the maker wakes by itself when the next failed card is due (at least 60 s later).
+  - Failed tries are kept on this device only, in UserDefaults (`wl-copy-tries`, card id → time and outcome), never in the shared list; cards no longer on the list are dropped from it. Opening a card that then gets its copy clears its try.
+- **Stops when the app leaves the front** (`Store.setActive(false)` from the app's scene phase; on the Mac that is also when another app is in front): no new card is started and the wake-up is cancelled. A copy already fetched is still written: on the iPhone its write runs inside background time (`Store.backgroundTime`, `beginBackgroundTask`), the same way the reading place is flushed. A fetch cut short by leaving is not counted as a failed try.
+
+### 2. Short reads
+- **Reading time** = the words in the clean copy ÷ **220**, **rounded up**, at least **1 min** (Core `ReadTime.minutes`). Words are runs of letters between spaces (`Readability.words`). Before 0.12 it was 230 words a minute, rounded to the nearest, and the row used the page's own estimate taken at save time.
+- **The word cache**: the count is worked out once, when the copy is made, and kept inside the copy file (`ReadingCopy.wordCount`, JSON key `wordCount`; 0.11 ignores it). The app keeps a small index on this device (UserDefaults `wl-read-words`: card id → words and the copy file's date), so a row never opens a copy to draw. `Store.refreshReadWords` (launch, coming to the front, the Read tab showing, a new Read card) looks at each Read card's copy off the main thread: unchanged date → nothing read; changed or never counted (a copy made by 0.11, or by the other device) → the copy is read once and its count taken (`ReadingShelf.wordLook`); only in iCloud → its download is started and the old count kept. A copy written here updates the index at once.
+- **Each Read row** shows it with the other facts: "site · 6 min" — only when the copy exists. No copy: no time at all (never "0 min" or "?"). The reading page's meta line shows the same "6 min" from its copy. The Read heading's tally is "N · M min", the sum of the times the rows show; without any copy just "N".
+- **Filters** under the heading, styled like the Library's pills: **All** (`wl-read-all`) and **Under 5 min** (`wl-read-short`). Under 5 min shows the cards whose copy exists and takes 5 minutes or less (`ReadTime.short`). Shown whenever something is waiting to be read; the choice is not remembered between launches.
+- **Empty Under 5 min** (`wl-read-short-empty`), one sentence why: "No short reads yet — copies are still being made" when some card has no copy yet and is still worth waiting for (not one whose page has no clean text, `Store.copyPending`), else "No reads under 5 minutes". Under it: "All shows every article."
+- The Library's cards keep the old "N min read" badge from the page (not changed in 0.12).
+
+### 3. Quote a paragraph as a thought
+- On the reading page, press and hold a paragraph (iPhone) or right-click it (Mac): a menu with **Keep as a thought** (`wl-reader-quote`). Paragraphs, list items and quotes have it; headings do not.
+- It fills the thought box with the paragraph in curly quotes, “…”, and opens the existing thought editor so the quote can be trimmed or a thought added after it: on the iPhone the bar at the bottom (the box grows to 8 lines while quoting), on the Mac the "Keep a quote or a thought" box (10 lines), which then says "Kept at N % — where the paragraph starts" with a Cancel (`wl-mark-cancel`, Escape).
+- The place (`Mark.at`) is where the paragraph starts — the same measure as everywhere (`ReadingCopy.starts`, a share of the letters), not where the screen is.
+- **Cut**: white space is folded to single spaces; a paragraph over **600** letters is cut at the last space before letter 600 (unless that would drop more than half — one huge word), trailing commas, dashes and opening quotes are taken off, and it ends with "…" inside the closing quote (Core `Quote.thought`).
+- Keep (`wl-reader-keep-save` / `wl-mark-add`) saves it like any thought ("Kept at 35 %"). **Cancel** does exactly what Cancel does for "Keep a thought": the box closes, its words are dropped and nothing is kept.
+- The quote is stored inside the mark's own `text` — no new field — so 0.10 and 0.11 devices show and keep it.
+
+### Tests and guide
+- Core `ShortReadsTests`: reading-time rounding (220 → 1, 221 → 2, 1 101 → 6, nothing without a copy), the Under 5 min filter (1 100 words is 5 min and in; 1 101 out; no copy out), quote cutting with curly quotes, retry timing with an injected clock (an hour, a day, the clock set back).
+- UI test 13 `testReadTabHasShortReadFilters`: the Read tab shows `wl-read-short` and `wl-read-all`.
+- Demo data: "How bread rises" carries a stored count of 1 300 words (it stands for a long guide), so the seeded list shows "6 min" beside two short reads.
+- How it works, Read part: 7 numbered lines (1 the filters, 2 a row with its time, 3 the progress line, 4 the clean text, 5 "at 35 %", 6 Keep a thought, 7 Done reading) and lines on copies made by themselves and Keep as a thought; the picture re-taken (day and night).
+- Signs in this app: 21 (was 20) — new: "6 min", the reading time of the clean copy.
+
 ## Version 0.11 (21 Dec 2026) — Read later
 
 His ask (21 Dec 2026): "add read later somehow", with AMS Reading Companion in mind. His pick: read later lives in Watch Later; Reading Companion stays books only.
