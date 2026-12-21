@@ -102,6 +102,14 @@ final class ReadingTests: XCTestCase {
         let kept = try XCTUnwrap(Readability.extract(withRelated, minWords: 60)).map(\.text).joined(separator: " ")
         XCTAssertTrue(kept.contains("8. The harbour"))
         XCTAssertFalse(kept.contains("Related 1"), "the related box is left out")
+
+        // Round 3: a box named like junk inside the article that holds real writing
+        // ("sidebar-note") is part of the article; the related box still is not.
+        let note = "<div class=\"sidebar-note\">" + (1...6).map { "<p>Note \($0): the old harbour master kept a log of every boat that came in, with the weather and the catch.</p>" }.joined() + "</div>"
+        let withNote = "<html><body><article>\(body)\(note)\(related)</article></body></html>"
+        let inNote = try XCTUnwrap(Readability.extract(withNote, minWords: 60)).map(\.text).joined(separator: " ")
+        XCTAssertTrue(inNote.contains("Note 6: the old harbour master"), "the note box belongs to the article")
+        XCTAssertFalse(inNote.contains("Related 1"), "the related box stays out")
     }
 
     /// Round 2: two devices wrote at once — the later place wins, and every
@@ -112,6 +120,17 @@ final class ReadingTests: XCTestCase {
         XCTAssertEqual(ReadingPosition.merged([a, b]), b)
         XCTAssertEqual(ReadingPosition.merged([b, a]), b)
         XCTAssertNil(ReadingPosition.merged([]))
+        // Round 3: only versions that read are settled; a current file that does
+        // not read is never written over.
+        let good = try! JSONEncoder.watchLater.encode(b), cur = try! JSONEncoder.watchLater.encode(a)
+        let plan: (write: ReadingPosition?, settle: [Int]) =
+            ReadingShelf.settlePlan(current: cur, versions: [Data("garbage".utf8), good, nil], merge: ReadingPosition.merged)
+        XCTAssertEqual(plan.write, b)
+        XCTAssertEqual(plan.settle, [1], "the unreadable version is left unsettled")
+        let broken: (write: ReadingPosition?, settle: [Int]) =
+            ReadingShelf.settlePlan(current: Data("{".utf8), versions: [good], merge: ReadingPosition.merged)
+        XCTAssertNil(broken.write, "no write over a current file that does not read")
+        XCTAssertEqual(broken.settle, [])
         XCTAssertEqual(ReadingShelf.mergedMarks([["m1": 0.1, "m2": 0.5], ["m2": 0.9, "m3": 0.7]]),
                        ["m1": 0.1, "m2": 0.5, "m3": 0.7])
     }
@@ -176,7 +195,7 @@ final class ReadingTests: XCTestCase {
         let older = Date(timeIntervalSince1970: 1_000), newer = Date(timeIntervalSince1970: 2_000)
         shelf.setPosition("card", ReadingPosition(at: 0.7, savedAt: newer))
         let kept = shelf.setPosition("card", ReadingPosition(at: 0.1, savedAt: older))
-        XCTAssertEqual(kept.at, 0.7, "an older place never covers a newer one")
+        XCTAssertEqual(kept?.at, 0.7, "an older place never covers a newer one")
         XCTAssertEqual(shelf.allMarkPlaces(), ["card": ["lost": 0.4]])
         XCTAssertEqual(shelf.positions()["card"]?.at, 0.7)
         shelf.remove("card")

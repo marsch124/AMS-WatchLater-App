@@ -81,7 +81,13 @@ struct ItemView: View {
             }
         }
         .task(id: itemID) { await loadReadingIfNeeded() }
-        .onChange(of: scenePhase) { _, now in if now != .active { keepReadingPosition() } }
+        .onChange(of: scenePhase) { _, now in
+            // Going to the background: the place is written before the app is suspended.
+            if now != .active { keepReadingPosition(); store.flushReadingFiles() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ItemView.willQuit)) { _ in
+            keepReadingPosition(); store.flushReadingFiles()
+        }
         .onDisappear {
             saveWork?.cancel()
             store.setBody(itemID, body_)
@@ -95,6 +101,13 @@ struct ItemView: View {
     /// From this width the page goes side by side: the video large on the
     /// left with marking under it, everything else in a column on the right.
     static let wideFrom: CGFloat = 960
+
+    /// The app is quitting (⌘Q on the Mac): the reading place is written first.
+    #if os(macOS)
+    static let willQuit = NSApplication.willTerminateNotification
+    #else
+    static let willQuit = UIApplication.willTerminateNotification
+    #endif
 
     /// One column — the phone, and a narrow window.
     func narrow(_ v: Video) -> some View {

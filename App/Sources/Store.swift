@@ -1,6 +1,9 @@
 import Foundation
 import SwiftUI
 import WatchLaterCore
+#if os(iOS)
+import UIKit
+#endif
 
 /// Everything the app knows, and the only thing allowed to touch the file.
 @MainActor
@@ -32,7 +35,11 @@ final class Store: ObservableObject {
     private var rechecked: Set<String> = []
     /// Reading files are written here, one after another, never on the main
     /// thread — a file only in iCloud must not freeze the app.
-    private let readingQueue = DispatchQueue(label: "watchlater.reading-files", qos: .utility)
+    private let readingQueue = ReadingShelf.queue
+    /// Places and mark places that could not be written yet (their file was
+    /// only in iCloud): written, merged, at the next look at the shelf.
+    private var pendingPlaces: [String: ReadingPosition] = [:]
+    private var pendingMarks: [String: [String: Double]] = [:]
     /// Each place or mark-place file's date at the last look, so unchanged files are skipped.
     private var shelfDates: [String: Date] = [:]
     private var scanning = false
@@ -230,6 +237,8 @@ final class Store: ObservableObject {
             }
         }
         if offline { return .trouble("There is no offline copy of this page yet, and no connection to make one.") }
+        // The page was closed meanwhile: no 15 seconds of fetching for nothing.
+        if Task.isCancelled { return .trouble("Closed before the copy was made.") }
         step(fresh ? "Making a new copy of the page…" : ReadingLoad.making)
         let url = v.url, title = v.title
         let made: Made? = await Store.within(max(8, deadline.timeIntervalSinceNow)) {
@@ -257,7 +266,7 @@ final class Store: ObservableObject {
     /// (at most 2 s) only when his place is in iCloud but not on this device.
     func refreshReadingPosition(_ id: String, step: @MainActor (String) -> Void = { _ in }) async {
         let shelf = readingShelf
-        if shelf.positionState(id) == .inCloud { step(ReadingLoad.placeFromCloud) }
+        if shelf.positionNeedsCloud(id) { step(ReadingLoad.placeFromCloud) }
         guard let p = await shelf.freshPosition(id) else { return }
         adoptPosition(id, p)
     }
@@ -285,12 +294,55 @@ final class Store: ObservableObject {
         if let known = readStamp[id], known > savedAt { return }
         readAt[id] = a
         readStamp[id] = savedAt
-        let shelf = readingShelf, mine = ReadingPosition(at: a, savedAt: savedAt)
+        writePlace(id, ReadingPosition(at: a, savedAt: savedAt))
+    }
+
+    private func writePlace(_ id: String, _ mine: ReadingPosition) {
+        let shelf = readingShelf
         readingQueue.async { [weak self] in
             let onFile = shelf.setPosition(id, mine)
-            // The file held a later place (the other device): that one stands.
-            if onFile != mine { Task { @MainActor in self?.adoptPosition(id, onFile) } }
+            Task { @MainActor in
+                guard let self else { return }
+                // Only in iCloud and not here in time: keep it for the next look.
+                guard let onFile else { self.pendingPlaces[id] = mine; return }
+                if self.pendingPlaces[id] == mine { self.pendingPlaces[id] = nil }
+                // The file held a later place (the other device): that one stands.
+                if onFile != mine { self.adoptPosition(id, onFile) }
+            }
         }
+    }
+
+    private func writeMarkPlaces(_ id: String, _ places: [String: Double]) {
+        let shelf = readingShelf
+        readingQueue.async { [weak self] in
+            let ok = shelf.setMarkPlaces(id, places)
+            Task { @MainActor in
+                guard let self else { return }
+                if ok {
+                    for k in places.keys { self.pendingMarks[id]?[k] = nil }
+                    if self.pendingMarks[id]?.isEmpty == true { self.pendingMarks[id] = nil }
+                } else {
+                    self.pendingMarks[id, default: [:]].merge(places) { _, new in new }
+                }
+            }
+        }
+    }
+
+    /// Waits for the reading files waiting to be written — the app is going to
+    /// the background or quitting (round 3, finding 3). On the iPhone the queue
+    /// drains inside background time; on the Mac it is waited for.
+    func flushReadingFiles() {
+        #if os(iOS)
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = UIApplication.shared.beginBackgroundTask(withName: "Reading place") {
+            UIApplication.shared.endBackgroundTask(task); task = .invalid
+        }
+        readingQueue.async {
+            DispatchQueue.main.async { if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid } }
+        }
+        #else
+        readingQueue.sync {}
+        #endif
     }
 
     /// Every changed place and mark-place file, read off the main thread and
@@ -309,6 +361,9 @@ final class Store: ObservableObject {
     private func takeScan(_ s: ShelfScan) {
         scanning = false
         shelfDates = s.dates
+        // What could not be written last time, merged in now.
+        for (id, p) in pendingPlaces { writePlace(id, p) }
+        for (id, m) in pendingMarks { writeMarkPlaces(id, m) }
         for (id, p) in s.positions { adoptPosition(id, p) }
         guard !s.marks.isEmpty else { return }
         for (id, m) in s.marks { markPlaces[id, default: [:]].merge(m) { mine, _ in mine } }
@@ -696,8 +751,7 @@ final class Store: ObservableObject {
         let m = Mark(seconds: seconds, text: t, at: at)
         if let at {
             markPlaces[id, default: [:]][m.id] = at
-            let shelf = readingShelf, mark = m.id
-            readingQueue.async { shelf.setMarkPlace(id, mark: mark, at: at) }
+            writeMarkPlaces(id, [m.id: at])
         }
         stamp(id) { $0.marks.append(m) }
     }

@@ -142,50 +142,100 @@ public struct ReadingShelf: Sendable {
         return out
     }
 
-    /// `make` sees what is on file now and returns what to write (nil: leave it).
-    /// Call it off the main thread. A file that is only in iCloud is never
-    /// waited for: `make` sees nothing and the file is replaced — if the other
-    /// device's version differs, iCloud keeps both and the next read merges them.
-    private func save(_ url: URL, _ make: (Data?) -> Data?) {
-        var err: NSError?
-        if CloudFile.state(url) == .here {
+    /// Every write and every conflict settling runs here, one after another —
+    /// the app hands its writes to this queue too, so a settling can never put
+    /// an older place over a newer one waiting in line (0.11 review round 3).
+    public static let queue: DispatchQueue = {
+        let q = DispatchQueue(label: "watchlater.reading-files", qos: .utility)
+        q.setSpecific(key: queueKey, value: true)
+        return q
+    }()
+    private static let queueKey = DispatchSpecificKey<Bool>()
+
+    /// Runs `work` on the queue (straight away when already on it).
+    private func onQueue<R>(_ work: () -> R) -> R {
+        DispatchQueue.getSpecific(key: ReadingShelf.queueKey) == true ? work() : ReadingShelf.queue.sync(execute: work)
+    }
+
+    /// Merges into a small file: `make` sees what is on file and returns what
+    /// to write (nil: leave it). A file only in iCloud is downloaded first
+    /// (at most `wait` seconds); if it is still not here nothing is written and
+    /// the answer is false — the caller keeps it for later. Never replaces a
+    /// file it could not read.
+    @discardableResult
+    private func merge(_ url: URL, wait: Double, _ make: @escaping (Data?) -> Data?) -> Bool {
+        onQueue {
+            if CloudFile.state(url) == .inCloud, !CloudFile.downloadBlocking(url, seconds: wait) { return false }
+            var err: NSError?
             NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &err) { u in
-                if let d = make(try? Data(contentsOf: u)) { try? d.write(to: u, options: .atomic) }
+                let old = try? Data(contentsOf: u)
+                if FileManager.default.fileExists(atPath: u.path), old == nil { return }   // there but unreadable: leave it
+                if let d = make(old) {
+                    try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try? d.write(to: u, options: .atomic)
+                }
             }
-        } else {
-            replace(url, make(nil))
+            return err == nil
         }
     }
 
-    /// Writes without reading what is there.
+    /// Writes a whole file (a copy, a spare) without reading what is there.
     private func replace(_ url: URL, _ data: Data?) {
         guard let data else { return }
-        var err: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &err) { u in
-            try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: u, options: .atomic)
+        onQueue {
+            var err: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &err) { u in
+                try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? data.write(to: u, options: .atomic)
+            }
         }
     }
 
-    /// Two devices wrote at once and iCloud kept both: merge them into the file
-    /// with `merge`, and tell iCloud the conflict is settled.
-    private func settleConflicts<T>(_ url: URL, _ type: T.Type, merge: ([T]) -> T?) where T: Codable {
-        guard let conflicts = NSFileVersion.unresolvedConflictVersionsOfItem(at: url), !conflicts.isEmpty else { return }
-        var all: [T] = []
-        if let d = load(url), let t = try? JSONDecoder.watchLater.decode(T.self, from: d) { all.append(t) }
-        for v in conflicts {
-            if let d = try? Data(contentsOf: v.url), let t = try? JSONDecoder.watchLater.decode(T.self, from: d) { all.append(t) }
+    /// What to do with iCloud's conflict versions: merge the current file with
+    /// every version that reads, and settle only those. A current file that does
+    /// not read is never written over, and then nothing is settled.
+    public static func settlePlan<T: Codable>(current: Data?, versions: [Data?], merge: ([T]) -> T?) -> (write: T?, settle: [Int]) {
+        guard let c = current, let cur = try? JSONDecoder.watchLater.decode(T.self, from: c) else { return (nil, []) }
+        var all = [cur], settle: [Int] = []
+        for (i, d) in versions.enumerated() {
+            if let d, let t = try? JSONDecoder.watchLater.decode(T.self, from: d) { all.append(t); settle.append(i) }
         }
-        if let m = merge(all) { replace(url, try? JSONEncoder.watchLater.encode(m)) }
-        for v in conflicts { v.isResolved = true }
-        try? NSFileVersion.removeOtherVersionsOfItem(at: url)
+        guard !settle.isEmpty else { return (nil, []) }
+        return (merge(all), settle)
+    }
+
+    /// Two devices wrote at once and iCloud kept both: load, merge and write in
+    /// one coordinated write on the queue, and settle the versions that were merged.
+    private func settleConflicts<T>(_ url: URL, _ type: T.Type, merge: @escaping ([T]) -> T?) where T: Codable {
+        guard let found = NSFileVersion.unresolvedConflictVersionsOfItem(at: url), !found.isEmpty else { return }
+        onQueue {
+            guard let conflicts = NSFileVersion.unresolvedConflictVersionsOfItem(at: url), !conflicts.isEmpty else { return }
+            var err: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &err) { u in
+                let plan: (write: T?, settle: [Int]) = ReadingShelf.settlePlan(
+                    current: try? Data(contentsOf: u), versions: conflicts.map { try? Data(contentsOf: $0.url) }, merge: merge)
+                guard let m = plan.write, let d = try? JSONEncoder.watchLater.encode(m) else { return }
+                guard (try? d.write(to: u, options: .atomic)) != nil else { return }
+                for i in plan.settle {
+                    conflicts[i].isResolved = true
+                    try? conflicts[i].remove()
+                }
+            }
+        }
+    }
+
+    /// Unsettled conflict versions are waiting for this file.
+    static func hasConflicts(_ url: URL) -> Bool {
+        !(NSFileVersion.unresolvedConflictVersionsOfItem(at: url) ?? []).isEmpty
     }
 
     private func delete(_ url: URL) {
         guard FileManager.default.fileExists(atPath: url.path) || CloudFile.state(url) != .none else { return }
-        var err: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &err) { u in
-            try? FileManager.default.removeItem(at: u)
+        onQueue {
+            var err: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &err) { u in
+                try? FileManager.default.removeItem(at: u)
+            }
         }
     }
 
@@ -232,32 +282,43 @@ public struct ReadingShelf: Sendable {
     /// Is the place on this device, only in iCloud, or nowhere yet?
     public func positionState(_ id: String) -> CloudState { CloudFile.state(posURL(id)) }
 
+    /// A newer place may be in iCloud: the file is not here, or what is here
+    /// is an older download (round 3, finding 2).
+    public func positionNeedsCloud(_ id: String) -> Bool {
+        let u = posURL(id)
+        switch CloudFile.state(u) {
+        case .none: return false
+        case .inCloud: return true
+        case .here: return !CloudFile.isCurrent(u)
+        }
+    }
+
     /// The newest place on file. On this device: read now (and iCloud asked
     /// for a newer one, for next time). Only in iCloud: waited for, at most
     /// `seconds`. Nowhere: nothing to wait for.
     public func freshPosition(_ id: String, seconds: Double = 2) async -> ReadingPosition? {
         let u = posURL(id)
-        switch CloudFile.state(u) {
-        case .none: return nil
-        case .here: try? FileManager.default.startDownloadingUbiquitousItem(at: u)
-        case .inCloud: _ = await CloudFile.download(u, seconds: seconds)
-        }
+        if CloudFile.state(u) == .none { return nil }
+        if positionNeedsCloud(id) { _ = await CloudFile.download(u, seconds: seconds) }
         return position(id)
     }
 
     /// Writes the place unless the file already holds a later one, and returns
     /// what is on file afterwards — an older place never covers a newer one.
+    /// Nil when the file is only in iCloud and did not come within `wait`
+    /// seconds: nothing was written, keep the place and try again later.
     @discardableResult
-    public func setPosition(_ id: String, _ p: ReadingPosition) -> ReadingPosition {
-        var kept = ReadingPosition(at: min(max(p.at, 0), 1), savedAt: p.savedAt)
-        save(posURL(id)) { old in
-            if let old, let o = try? JSONDecoder.watchLater.decode(ReadingPosition.self, from: old), o.savedAt > kept.savedAt {
-                kept = o
+    public func setPosition(_ id: String, _ p: ReadingPosition, wait: Double = 2) -> ReadingPosition? {
+        let mine = ReadingPosition(at: min(max(p.at, 0), 1), savedAt: p.savedAt)
+        let box = Box(mine)
+        let ok = merge(posURL(id), wait: wait) { old in
+            if let old, let o = try? JSONDecoder.watchLater.decode(ReadingPosition.self, from: old), o.savedAt > mine.savedAt {
+                box.value = o
                 return nil
             }
-            return try? JSONEncoder.watchLater.encode(kept)
+            return try? JSONEncoder.watchLater.encode(mine)
         }
-        return kept
+        return ok ? box.value : nil
     }
 
     public func setPosition(_ id: String, _ at: Double) { setPosition(id, ReadingPosition(at: at)) }
@@ -284,13 +345,20 @@ public struct ReadingShelf: Sendable {
         return (try? JSONDecoder.watchLater.decode([String: Double].self, from: data)) ?? [:]
     }
 
-    public func setMarkPlace(_ id: String, mark: String, at: Double) {
-        save(marksURL(id)) { old in
+    /// False when the file is only in iCloud and did not come within `wait`
+    /// seconds: nothing was written (never a replacement) — keep the places
+    /// and try again at the next look.
+    @discardableResult
+    public func setMarkPlaces(_ id: String, _ places: [String: Double], wait: Double = 5) -> Bool {
+        merge(marksURL(id), wait: wait) { old in
             var all = old.flatMap { try? JSONDecoder.watchLater.decode([String: Double].self, from: $0) } ?? [:]
-            all[mark] = min(max(at, 0), 1)
+            for (k, v) in places { all[k] = min(max(v, 0), 1) }
             return try? JSONEncoder.watchLater.encode(all)
         }
     }
+
+    @discardableResult
+    public func setMarkPlace(_ id: String, mark: String, at: Double) -> Bool { setMarkPlaces(id, [mark: at]) }
 
     /// Two devices wrote at once: every mark's place is kept (the first
     /// version's place wins for a mark in both).
@@ -310,7 +378,7 @@ public struct ReadingShelf: Sendable {
                 let date = (try? URL(fileURLWithPath: u.path).resourceValues(forKeys: [.contentModificationDateKey]))?
                     .contentModificationDate ?? .distantPast
                 out.dates[u.lastPathComponent] = date
-                if known[u.lastPathComponent] == date { continue }
+                if known[u.lastPathComponent] == date, !ReadingShelf.hasConflicts(u) { continue }
                 if isPlace { if let p = position(id) { out.positions[id] = p } }
                 else { let m = markPlaces(id); if !m.isEmpty { out.marks[id] = m } }
             }
@@ -352,6 +420,9 @@ public struct ReadingShelf: Sendable {
     }
 }
 
+/// A value set inside a coordinated write.
+private final class Box<T> { var value: T; init(_ v: T) { value = v } }
+
 /// What a look at the shelf found: changed places and mark places, and every
 /// file's date, so the next look skips what did not change.
 public struct ShelfScan: Sendable {
@@ -374,6 +445,26 @@ public enum CloudFile {
         }
         let placeholder = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
         return fm.fileExists(atPath: placeholder.path) ? .inCloud : .none
+    }
+
+    /// The newest version is on this device (or the file is not in iCloud at all).
+    public static func isCurrent(_ url: URL) -> Bool {
+        let u = URL(fileURLWithPath: url.path)
+        guard let s = try? u.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus
+        else { return true }
+        return s == .current
+    }
+
+    /// The same as `download`, for the file queue: blocks its thread (never the main one).
+    public static func downloadBlocking(_ url: URL, seconds: Double) -> Bool {
+        if state(url) == .none { return false }
+        try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+        let until = Date().addingTimeInterval(seconds)
+        while Date() < until {
+            if state(url) == .here, isCurrent(url) { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return state(url) == .here
     }
 
     /// Starts the download and waits until the newest version is here, at most
@@ -538,6 +629,14 @@ public enum Readability {
         /// Letters inside its paragraphs — how much of it is writing.
         var paragraphChars: Int { all { $0.name == "p" }.reduce(0) { $0 + $1.text.count } }
 
+        /// Named as a pointer to other pages or a sale — never the article's own words.
+        var pointsElsewhere: Bool {
+            let names = ((attrs["class"] ?? "") + " " + (attrs["id"] ?? "")).lowercased()
+            let tokens = names.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            let elsewhere: Set<String> = ["related", "promo", "recommended", "sponsored", "outbrain", "taboola"]
+            return tokens.contains { elsewhere.contains(String($0)) }
+        }
+
         /// The same, counting boxes that are junk only by name too (never
         /// comments, menus or footers) — is this a wrapper?
         var rawParagraphLetters: Int {
@@ -636,6 +735,14 @@ public enum Readability {
                 up = n.parent
             }
             for n in soft where keep.contains(ObjectIdentifier(n)) { n.isJunk = false }
+            // Inside the article: a box named like junk ("sidebar-note") that holds
+            // real writing is part of it — unless its name says it points elsewhere.
+            guard let best else { return }
+            for n in soft where n.isJunk && n.rawParagraphLetters > Readability.wrapperLetters && !n.pointsElsewhere {
+                var p = n.parent
+                while let x = p, x !== best { p = x.parent }
+                if p != nil { n.isJunk = false }
+            }
         }
 
         static func attributes(_ s: String) -> [String: String] {
