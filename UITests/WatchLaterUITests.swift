@@ -52,7 +52,18 @@ final class WatchLaterUITests: XCTestCase {
         var scrolls = 0
         while Date() < deadline {
             if let e = element(app, id) {
-                if e.isHittable { e.tap(); return }
+                // A row half under the tab bar counts as hittable, but the click
+                // lands on the bar (CI 21 Dec 2026, Mac: "How it works" sat under
+                // it and the click opened Library) — so it is scrolled clear first.
+                // Mac only, and only with no sheet open (a sheet covers the bar).
+                #if os(macOS)
+                let bar = id.hasPrefix("tab-") || scrolls >= 12 || app.sheets.count > 0
+                    ? nil : element(app, "tab-watch")?.frame
+                let underBar = bar.map { e.frame.maxY > $0.minY - 2 } ?? false
+                #else
+                let underBar = false
+                #endif
+                if e.isHittable && !underBar { e.tap(); return }
                 // The tab bar never scrolls; the Mac calls its buttons "not
                 // hittable" anyway (CI 2026-09-28), so click where they are.
                 if id.hasPrefix("tab-") {
