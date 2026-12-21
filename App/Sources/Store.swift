@@ -84,6 +84,10 @@ final class Store: ObservableObject {
     @Published private var copiesInCloud: Set<String> = []
     private var makerRunning = false
     private var makerWake: Task<Void, Never>?
+    /// The end of the 2-minute start wait: its own wake, never cancelled by the maker.
+    private var startWake: Task<Void, Never>?
+    /// While copies are still coming from iCloud: a look every 30 s, until none is left.
+    private var cloudRecheck: Task<Void, Never>?
     /// Read cards already seen, so only a new one wakes the maker.
     private var seenReadIDs: Set<String> = []
     /// The app is in front; the maker stops when it is not.
@@ -296,7 +300,7 @@ final class Store: ObservableObject {
         case .noText:
             return .trouble("This page has no clean text to show — it may be behind a paywall, or built only with scripts.")
         case .made(let copy, _):
-            copyTries[v.id] = nil
+            setTry(v.id, nil)
             return .ready(copy)
         }
     }
@@ -389,7 +393,11 @@ final class Store: ObservableObject {
     /// being written is finished in background time (see `writeCopy`).
     func setActive(_ active: Bool) {
         appActive = active
-        if active { makeMissingCopies() } else { makerWake?.cancel(); makerWake = nil }
+        if active { makeMissingCopies(); refreshReadWords() } else {
+            makerWake?.cancel(); makerWake = nil
+            startWake?.cancel(); startWake = nil
+            cloudRecheck?.cancel(); cloudRecheck = nil
+        }
     }
 
     /// Watches the connection: the maker runs only on a connection that is
@@ -419,8 +427,20 @@ final class Store: ObservableObject {
         // first — only a card saved on this device is made at once.
         let start = launchedAt.addingTimeInterval(Store.makerStartDelay)
         if Date() < start {
-            wake(at: start)
-            guard library.reading.live.contains(where: { $0.isOpen && readWords[$0.id] == nil && isSavedHere($0) }) else { return }
+            if startWake == nil {
+                startWake = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(max(1, start.timeIntervalSinceNow) * 1_000_000_000))
+                    guard !Task.isCancelled else { return }
+                    self?.startWake = nil
+                    self?.makeMissingCopies()
+                }
+            }
+            // A card saved here with no copy file and a try that is due may go
+            // now (a few cards at most: saved here within a day).
+            let now = Date(), shelf = readingShelf
+            guard library.reading.live.contains(where: {
+                $0.isOpen && isSavedHere($0) && CopyRetry.isDue(copyTries[$0.id], now: now) && shelf.copyState($0.id) == .none
+            }) else { return }
         }
         makerRunning = true
         makerWake?.cancel(); makerWake = nil
@@ -463,22 +483,22 @@ final class Store: ObservableObject {
             // A copy file there (readable or not), or on its way from iCloud: never a second copy.
             let state = await Task.detached(priority: .utility) { shelf.copyState(id) }.value
             // A copy is there: nothing to try again, ever.
-            if state != .none { if copyTries.removeValue(forKey: id) != nil { saveCopyTries() }; continue }
+            if state != .none { if copyTries[id] != nil { setTry(id, nil); saveCopyTries() }; continue }
             guard appActive else { continue }
             let result = await makeCopy(v, fresh: false, seconds: 15, replacingUnreadable: false, wifiOnly: true)
             // Offline, or sent away mid-fetch: not the page's fault, so not counted.
             let interrupted = !appActive
             switch result {
             case .made(_, let wrote):
-                if wrote { copyTries[id] = nil; break }
+                if wrote { setTry(id, nil); break }
                 // Not written: a copy came in meanwhile (fine), or the disk said
                 // no — only that is counted, so it is not tried again at once.
                 let now = await Task.detached(priority: .utility) { shelf.copyState(id) }.value
-                copyTries[id] = now != .none ? nil : CopyRetry.record(.noPage, online: true, interrupted: false, now: Date())
+                setTry(id, now != .none ? nil : CopyRetry.record(.noPage, online: true, interrupted: false, now: Date()))
             case .noPage:
-                copyTries[id] = CopyRetry.record(.noPage, online: cheapNetwork, interrupted: interrupted, now: Date()) ?? copyTries[id]
+                setTry(id, CopyRetry.record(.noPage, online: cheapNetwork, interrupted: interrupted, now: Date()) ?? copyTries[id])
             case .noText:
-                copyTries[id] = CopyRetry.record(.noText, online: cheapNetwork, interrupted: interrupted, now: Date()) ?? copyTries[id]
+                setTry(id, CopyRetry.record(.noText, online: cheapNetwork, interrupted: interrupted, now: Date()) ?? copyTries[id])
             }
             saveCopyTries()
             // A breath between pages.
@@ -518,6 +538,11 @@ final class Store: ObservableObject {
     /// Why "5 min or less" is empty, in one sentence.
     /// Cards whose page has no clean text (tried here): they never get a copy.
     var noCopyPossible: Set<String> { Set(copyTries.filter { $0.value.outcome == .noText }.keys) }
+
+    /// Assigns a try only when it really changes (it is published).
+    private func setTry(_ id: String, _ t: CopyTry?) {
+        if copyTries[id] != t { copyTries[id] = t }
+    }
 
     func shortEmptyReason(_ cards: [Video]) -> String {
         let waiting = cards.contains { readWords[$0.id] == nil && copyTries[$0.id]?.outcome != .noText }
@@ -572,23 +597,39 @@ final class Store: ObservableObject {
     private func takeWords(_ found: [String: WordLook], began: Date) {
         wordScanning = false
         var changed = false
+        var inCloud = copiesInCloud
         for (id, look) in found {
             // Written here while the look ran: what was just written stands.
             if let w = wordsWritten[id], w >= began { continue }
             switch look {
             case .none:
-                copiesInCloud.remove(id)
+                inCloud.remove(id)
                 if readWords[id] != nil || wordDates[id] != nil { readWords[id] = nil; wordDates[id] = nil; changed = true }
-            case .inCloud: copiesInCloud.insert(id)
-            case .unchanged: copiesInCloud.remove(id)
+            case .inCloud: inCloud.insert(id)
+            case .unchanged: inCloud.remove(id)
             case .counted(let w, let d):
-                copiesInCloud.remove(id)
+                inCloud.remove(id)
                 if readWords[id] != w { readWords[id] = w }
                 wordDates[id] = d; changed = true
             }
         }
+        if inCloud != copiesInCloud { copiesInCloud = inCloud }
         if changed { saveWordIndex() }
         if wordRescan { wordRescan = false; refreshReadWords() }
+        recheckCloudLater()
+    }
+
+    /// Copies still coming from iCloud: look again in 30 s, while the app is
+    /// in front, until none is left — so "still coming from iCloud" clears.
+    private func recheckCloudLater() {
+        guard appActive, !copiesInCloud.isEmpty, cloudRecheck == nil else { return }
+        cloudRecheck = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.cloudRecheck = nil
+            guard self.appActive, !self.copiesInCloud.isEmpty else { return }
+            self.refreshReadWords()
+        }
     }
 
     private static let wordsKey = "wl-read-words"
@@ -797,7 +838,7 @@ final class Store: ObservableObject {
             refreshReadWords()
         }
         guard !gone.isEmpty else { return }
-        for id in gone { readAt[id] = nil; readStamp[id] = nil; markPlaces[id] = nil; readWords[id] = nil; wordDates[id] = nil; copyTries[id] = nil }
+        for id in gone { readAt[id] = nil; readStamp[id] = nil; markPlaces[id] = nil; readWords[id] = nil; wordDates[id] = nil; setTry(id, nil) }
         let shelf = readingShelf
         readingQueue.async { gone.forEach(shelf.remove) }
     }

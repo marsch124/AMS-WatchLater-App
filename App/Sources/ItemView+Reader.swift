@@ -353,7 +353,7 @@ extension ItemView {
                     thoughtBox(fill: Paper.bg, lines: quoteAt != nil ? 8 : 3, identifier: "wl-reader-keep-text") {
                         keeping = false; markText = ""; markMissing = nil; quoteAt = nil; focus = nil
                     }
-                    GoButton(title: "Keep", keys: ItemView.keepKeys, shortcut: focus == .text ? ItemView.keepShortcut : nil,
+                    GoButton(title: "Keep", keys: focus == .text ? ItemView.keepKeys : nil, shortcut: focus == .text ? ItemView.keepShortcut : nil,
                              identifier: "wl-reader-keep-save") { keepHere(v) }
                 }
                 HStack {
@@ -428,7 +428,7 @@ extension ItemView {
         TextEditor(text: $markText)
             .font(.body).foregroundStyle(Paper.ink)
             .scrollContentBackground(.hidden)
-            .frame(height: CGFloat(quoteAt != nil ? 8 : 3) * 17)
+            .frame(height: CGFloat(quoteAt != nil ? 8 : 3) * 18 + 10)
             .onExitCommand(perform: cancel)
             .overlay(alignment: .topLeading) {
                 if markText.isEmpty {

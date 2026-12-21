@@ -303,7 +303,9 @@ struct ItemView: View {
                 }
             }
             HStack(spacing: 10) {
-                GoButton(title: v.kind.isTimed ? "Mark" : "Keep", keys: v.kind.isTimed ? nil : ItemView.keepKeys,
+                GoButton(title: v.kind.isTimed ? "Mark" : "Keep",
+                         // ⌘↩ (and its label) only while the box has the focus — when the key works.
+                         keys: v.kind.isTimed || focus != .text ? nil : ItemView.keepKeys,
                          shortcut: v.kind.isTimed || focus != .text ? nil : ItemView.keepShortcut, identifier: "wl-mark-add") {
                     Task { await addMark(v) }
                 }
@@ -325,14 +327,26 @@ struct ItemView: View {
                         #endif
                     }
                 }
+                #if os(macOS)
                 if !v.kind.isTimed {
-                    // Always there for an article, so Escape is Cancel.
+                    // The wide Mac composer: always a Cancel for an article. Escape
+                    // cancels only while the thought box has the focus — never a
+                    // thought wiped by Escape in Tags or Notes.
+                    Spacer(minLength: 0)
+                    Button("Cancel") { cancelThought() }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Paper.accent).buttonStyle(.plain)
+                        .keyboardShortcut(focus == .text ? KeyboardShortcut.cancelAction : nil)
+                        .accessibilityIdentifier("wl-mark-cancel")
+                }
+                #else
+                if quoteAt != nil {
                     Spacer(minLength: 0)
                     Button("Cancel") { cancelThought() }
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Paper.accent).buttonStyle(.plain)
                         .keyboardShortcut(.cancelAction)
                         .accessibilityIdentifier("wl-mark-cancel")
                 }
+                #endif
             }
             if let markMissing {
                 Text(markMissing).font(Type.body).foregroundStyle(Paper.amber)
