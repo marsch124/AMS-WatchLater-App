@@ -30,15 +30,22 @@ public struct ReadingCopy: Codable, Equatable, Sendable {
     public var url: String
     public var blocks: [ReadBlock]
     public var fetchedAt: Date
+    /// 0.12: the words, counted once when the copy is made, so the reading
+    /// time never needs the whole text counted again. Copies made by 0.11 have
+    /// none (they are counted once, later); 0.11 ignores the field.
+    public var wordCount: Int?
 
-    public init(id: String, url: String, blocks: [ReadBlock], fetchedAt: Date = Date()) {
+    public init(id: String, url: String, blocks: [ReadBlock], fetchedAt: Date = Date(), wordCount: Int? = nil) {
         self.id = id; self.url = url; self.blocks = blocks; self.fetchedAt = fetchedAt
+        self.wordCount = wordCount ?? ReadingCopy.count(blocks)
     }
 
-    public var words: Int { blocks.reduce(0) { $0 + Readability.words($1.text) } }
+    static func count(_ blocks: [ReadBlock]) -> Int { blocks.reduce(0) { $0 + Readability.words($1.text) } }
 
-    /// Minutes at 230 words a minute, never under one.
-    public var minutes: Int { max(1, Int((Double(words) / Double(Page.wordsPerMinute)).rounded())) }
+    public var words: Int { wordCount ?? ReadingCopy.count(blocks) }
+
+    /// The reading time (0.12): words ÷ 220, rounded up, never under one.
+    public var minutes: Int { ReadTime.minutes(words: words) }
 
     // THE measure of a place in the text (0.11 review, finding 1): a share of
     // the letters — where the top block starts, plus how far down that block
@@ -254,6 +261,38 @@ public struct ReadingShelf: Sendable {
         replace(copyURL(c.id), try? JSONEncoder.watchLater.encode(c))
     }
 
+    /// A copy made without being asked for (0.12: at save time, or by the
+    /// page opening): written only when there is no copy at all — here or
+    /// still in iCloud. An existing copy is replaced only by "Make a new copy".
+    /// Answers whether it was written. Call it on `ReadingShelf.queue`.
+    @discardableResult
+    public func writeIfMissing(_ c: ReadingCopy) -> Bool {
+        onQueue {
+            guard CloudFile.state(copyURL(c.id)) == .none else { return false }
+            write(c)
+            return true
+        }
+    }
+
+    /// What is known about a card's copy for its reading time (0.12): none,
+    /// still in iCloud (asked for now), unchanged since `knownDate`, or
+    /// counted — its words and its file's date. Off the main thread.
+    public func wordLook(_ id: String, knownDate: Date?) -> WordLook {
+        let u = copyURL(id)
+        switch CloudFile.state(u) {
+        case .none: return .none
+        case .inCloud:
+            try? FileManager.default.startDownloadingUbiquitousItem(at: u)
+            return .inCloud
+        case .here:
+            let date = (try? URL(fileURLWithPath: u.path).resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate ?? .distantPast
+            if let knownDate, knownDate == date { return .unchanged }
+            guard let c = read(id) else { return .none }
+            return .counted(words: c.words, date: date)
+        }
+    }
+
     /// "Make a new copy": the old copy waits beside it, for Undo, until the next launch.
     public func keepSpare(_ c: ReadingCopy) { replace(spareURL(c.id), try? JSONEncoder.watchLater.encode(c)) }
     public func dropSpare(_ id: String) { delete(spareURL(id)) }
@@ -418,6 +457,12 @@ public struct ReadingShelf: Sendable {
         }
         return out
     }
+}
+
+/// A copy's word count as a look at the shelf found it (see `wordLook`).
+public enum WordLook: Equatable, Sendable {
+    case none, inCloud, unchanged
+    case counted(words: Int, date: Date)
 }
 
 /// A value set inside a coordinated write.
