@@ -30,6 +30,12 @@ final class Store: ObservableObject {
     private var markPlaces: [String: [String: Double]] = [:]
     /// Site-only cards looked at again this launch (finding 13).
     private var rechecked: Set<String> = []
+    /// Reading files are written here, one after another, never on the main
+    /// thread — a file only in iCloud must not freeze the app.
+    private let readingQueue = DispatchQueue(label: "watchlater.reading-files", qos: .utility)
+    /// Each place or mark-place file's date at the last look, so unchanged files are skipped.
+    private var shelfDates: [String: Date] = [:]
+    private var scanning = false
     /// The hidden player that fetches captions (never in a test run).
     let fetcher: TranscriptFetcher
 
@@ -87,6 +93,9 @@ final class Store: ObservableObject {
         }
         adoptLocalListIfCloudIsEmpty()
         backUpDaily()
+        // Old copies kept aside by "Make a new copy" last only until the next launch.
+        let shelf = readingShelf
+        readingQueue.async { shelf.dropAllSpares() }
         watchForChanges()
     }
 
@@ -205,21 +214,25 @@ final class Store: ObservableObject {
     /// The page and the making together never take more than 15 seconds, and
     /// it always says why when there is nothing to show. `fresh`: "Make a new
     /// copy" — the page is read again and its copy replaces the old one.
-    func loadReading(_ v: Video, fresh: Bool = false, step: @MainActor (String) -> Void = { _ in }) async -> ReadingLoad {
+    func loadReading(_ v: Video, fresh: Bool = false, began: Date = Date(),
+                     step: @MainActor (String) -> Void = { _ in }) async -> ReadingLoad {
         let shelf = readingShelf
+        // The whole wait — his place, the copy from iCloud, the page — stays
+        // within about 15 seconds.
+        let deadline = began.addingTimeInterval(15)
         if !fresh {
             if let c = shelf.read(v.id) { return .ready(c) }
             // Made on the other device and not here yet: wait for it rather
             // than make a second one (finding 3).
             if shelf.copyState(v.id) == .inCloud {
                 step(ReadingLoad.fromCloud)
-                if let c = await shelf.fetchCopy(v.id, seconds: 6) { return .ready(c) }
+                if let c = await shelf.fetchCopy(v.id, seconds: 4) { return .ready(c) }
             }
         }
         if offline { return .trouble("There is no offline copy of this page yet, and no connection to make one.") }
         step(fresh ? "Making a new copy of the page…" : ReadingLoad.making)
         let url = v.url, title = v.title
-        let made: Made? = await Store.within(15) {
+        let made: Made? = await Store.within(max(8, deadline.timeIntervalSinceNow)) {
             guard let html = await YouTubeClient.shared.html(url) else { return Made.noPage }
             guard let blocks = Readability.extract(html, title: title) else { return Made.noText }
             return Made.blocks(blocks)
@@ -233,18 +246,29 @@ final class Store: ObservableObject {
             let copy = ReadingCopy(id: v.id, url: v.url, blocks: blocks)
             // Never over a copy that is still on its way from iCloud — only
             // when he asked for a new one.
-            if fresh || shelf.copyState(v.id) != .inCloud { shelf.write(copy) }
+            if fresh || shelf.copyState(v.id) != .inCloud { readingQueue.async { shelf.write(copy) } }
             return .ready(copy)
         }
     }
 
     enum Made: Sendable { case noPage, noText, blocks([ReadBlock]) }
 
-    /// The place to open at: asks iCloud for the other device's newest place
-    /// first, and keeps whichever is later (finding 2).
-    func refreshReadingPosition(_ id: String) async {
-        guard let p = await readingShelf.freshPosition(id) else { return }
+    /// The place to open at, keeping whichever is later (finding 2). Waits
+    /// (at most 2 s) only when his place is in iCloud but not on this device.
+    func refreshReadingPosition(_ id: String, step: @MainActor (String) -> Void = { _ in }) async {
+        let shelf = readingShelf
+        if shelf.positionState(id) == .inCloud { step(ReadingLoad.placeFromCloud) }
+        guard let p = await shelf.freshPosition(id) else { return }
         adoptPosition(id, p)
+    }
+
+    /// "Make a new copy": the old copy is kept aside until the next launch, so
+    /// the toast's Undo can put it back.
+    func keepSpareCopy(_ c: ReadingCopy) { let shelf = readingShelf; readingQueue.async { shelf.keepSpare(c) } }
+    func dropSpareCopy(_ id: String) { let shelf = readingShelf; readingQueue.async { shelf.dropSpare(id) } }
+    func restoreCopy(_ c: ReadingCopy) {
+        let shelf = readingShelf
+        readingQueue.async { shelf.write(c); shelf.dropSpare(c.id) }
     }
 
     private func adoptPosition(_ id: String, _ p: ReadingPosition) {
@@ -259,15 +283,37 @@ final class Store: ObservableObject {
         let a = min(max(at, 0), 1)
         guard abs((readAt[id] ?? -1) - a) > 0.004 else { return }
         if let known = readStamp[id], known > savedAt { return }
-        let onFile = readingShelf.setPosition(id, ReadingPosition(at: a, savedAt: savedAt))
-        readAt[id] = onFile.at
-        readStamp[id] = onFile.savedAt
+        readAt[id] = a
+        readStamp[id] = savedAt
+        let shelf = readingShelf, mine = ReadingPosition(at: a, savedAt: savedAt)
+        readingQueue.async { [weak self] in
+            let onFile = shelf.setPosition(id, mine)
+            // The file held a later place (the other device): that one stands.
+            if onFile != mine { Task { @MainActor in self?.adoptPosition(id, onFile) } }
+        }
     }
 
-    /// Every place on file, the later one winning — the Read tab calls it when
-    /// it shows, so a place from the other device shows in the progress line.
+    /// Every changed place and mark-place file, read off the main thread and
+    /// taken in on it — the Read tab calls it when it shows, so a place from
+    /// the other device shows in the progress line. Unchanged files are skipped.
     func refreshReadingPositions() {
-        for (id, p) in readingShelf.positions() { adoptPosition(id, p) }
+        guard !scanning else { return }
+        scanning = true
+        let shelf = readingShelf, known = shelfDates
+        Task.detached(priority: .utility) { [weak self] in
+            let found = shelf.scan(known: known)
+            await MainActor.run { self?.takeScan(found) }
+        }
+    }
+
+    private func takeScan(_ s: ShelfScan) {
+        scanning = false
+        shelfDates = s.dates
+        for (id, p) in s.positions { adoptPosition(id, p) }
+        guard !s.marks.isEmpty else { return }
+        for (id, m) in s.marks { markPlaces[id, default: [:]].merge(m) { mine, _ in mine } }
+        let patched = library.withPlaces(markPlaces)
+        if patched != library { library = patched }
     }
 
     /// The first of: the work's answer, or nil after `seconds`. The work runs
@@ -303,24 +349,26 @@ final class Store: ObservableObject {
     /// while reading are put back, and a card that is finally gone (its
     /// tombstone expired) takes its reading files with it (finding 14).
     private func take(_ new: Library) {
-        let tombstones = Set(library.items.filter { $0.deletedAt != nil }.map(\.id))
-        let gone = tombstones.subtracting(new.items.map(\.id))
+        // Only cards whose 30-day Undo time is over, and never on an empty
+        // list (a list that could not be read comes back empty).
+        let cutoff = Date().addingTimeInterval(-Double(Library.tombstoneDays) * 86_400)
+        let expired = Set(library.items.filter { ($0.deletedAt ?? .distantFuture) < cutoff }.map(\.id))
+        let gone = new.items.isEmpty ? [] : expired.subtracting(new.items.map(\.id))
         library = new.withPlaces(markPlaces)
-        for id in gone {
-            readingShelf.remove(id)
-            readAt[id] = nil; readStamp[id] = nil; markPlaces[id] = nil
-        }
+        guard !gone.isEmpty else { return }
+        for id in gone { readAt[id] = nil; readStamp[id] = nil; markPlaces[id] = nil }
+        let shelf = readingShelf
+        readingQueue.async { gone.forEach(shelf.remove) }
     }
 
     // MARK: Load & save
 
     func reload() {
-        markPlaces = readingShelf.allMarkPlaces()
         take(file.read())
         transcripts = transcriptShelf.all()
         refreshReadingPositions()
         drainInbox()
-        Task { await resolveBare(); await recheckSiteOnly(); await fetchThumbs() }
+        Task { await resolveBare(); await fetchThumbs(); await recheckSiteOnly() }
         lookForTranscripts()
     }
 
@@ -419,7 +467,7 @@ final class Store: ObservableObject {
         let fresh = file.read()
         if fresh.withPlaces(markPlaces) != library {
             take(fresh)
-            Task { await resolveBare(); await recheckSiteOnly(); await fetchThumbs() }
+            Task { await resolveBare(); await fetchThumbs(); await recheckSiteOnly() }
         }
     }
 
@@ -543,7 +591,8 @@ final class Store: ObservableObject {
         }
         for v in waiting {
             rechecked.insert(v.id)
-            guard let m = await YouTubeClient.shared.page(v.url), m.title != nil else { continue }
+            let url = v.url
+            guard let m = await Store.within(8, { await YouTubeClient.shared.page(url) }), m.title != nil else { continue }
             stamp(v.id) { item in
                 guard item.title == v.title else { return }   // he renamed it meanwhile
                 self.apply(m, to: &item)
@@ -647,7 +696,8 @@ final class Store: ObservableObject {
         let m = Mark(seconds: seconds, text: t, at: at)
         if let at {
             markPlaces[id, default: [:]][m.id] = at
-            readingShelf.setMarkPlace(id, mark: m.id, at: at)
+            let shelf = readingShelf, mark = m.id
+            readingQueue.async { shelf.setMarkPlace(id, mark: mark, at: at) }
         }
         stamp(id) { $0.marks.append(m) }
     }

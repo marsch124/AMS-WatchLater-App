@@ -2,7 +2,7 @@ import Foundation
 
 /// What kind of thing a saved link is. Decides the words on the card ("Watched"
 /// or "Read"), whether a mark carries a time, and which picture to show.
-public enum ItemKind: String, Codable, CaseIterable, Identifiable {
+public enum ItemKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case video, article, podcast, page
     public var id: String { rawValue }
 
