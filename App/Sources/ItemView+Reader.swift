@@ -17,6 +17,7 @@ enum ReadingLoad: Equatable {
 
     static let making = "Making a clean copy of the page…"
     static let fromCloud = "The copy is coming from iCloud…"
+    static let placeFromCloud = "Getting your place from iCloud…"
 
     var copy: ReadingCopy? { if case .ready(let c) = self { return c }; return nil }
 }
@@ -39,6 +40,8 @@ final class ReadTracker: ObservableObject {
     /// When he was last at this place (a place put back keeps its own date).
     private(set) var movedAt = Date.distantPast
     private var copy: ReadingCopy?
+    /// The copy's letters, counted once per copy, not on every scroll frame.
+    private var measure: TextMeasure?
     /// Where the text sat once laid out or put back; until he scrolls away from it the place stays.
     private var settled: (block: Int, y: CGFloat)?
     /// Until then the text is still settling (the sheet sliding up, the jump
@@ -49,7 +52,7 @@ final class ReadTracker: ObservableObject {
     /// The copy this layout's scroll view has been placed for (a new layout or a new copy places again).
     private(set) var placedFor: Date?
 
-    func use(_ c: ReadingCopy) { copy = c; placedFor = c.fetchedAt }
+    func use(_ c: ReadingCopy) { copy = c; measure = TextMeasure(c); placedFor = c.fetchedAt }
 
     /// A new scroll view (the Mac window crossed the wide size, the iPad turned):
     /// it will be placed again, from the live place.
@@ -69,7 +72,7 @@ final class ReadTracker: ObservableObject {
 
     /// `frames`: block index → frame in the scroll view (0 = the top of what is on screen).
     func update(frames: [Int: CGRect], viewport: CGFloat) {
-        guard let copy, viewport > 1, !frames.isEmpty else { return }
+        guard let copy, let measure, viewport > 1, !frames.isEmpty else { return }
         let keys = frames.keys.sorted()
         guard let top = keys.first(where: { frames[$0]!.maxY > 0.5 }) ?? keys.last, let r = frames[top] else { return }
         if let c = calmUntil {
@@ -81,7 +84,7 @@ final class ReadTracker: ObservableObject {
             guard base.block != top || abs(base.y - r.minY) > 12 else { return }
             live = true
         }
-        var a = copy.place(block: top, fraction: r.height > 1 ? Double(-r.minY / r.height) : 0)
+        var a = measure.place(block: top, fraction: r.height > 1 ? Double(-r.minY / r.height) : 0)
         // The end of the text is on screen: read to the end.
         if let last = frames[copy.blocks.count - 1], last.maxY <= viewport + 8 { a = 1 }
         moved = true
@@ -172,7 +175,7 @@ extension ItemView {
                 }
                 .coordinateSpace(name: "reader")
                 .scrollDismissesKeyboard(.interactively)
-                .modifier(ReaderPlace(copy: reading.copy, start: readingStart, jumpTo: $jumpTo,
+                .modifier(ReaderPlace(copy: reading.copy, start: readingStart, jumpTo: $jumpTo, spot: $readSpot,
                                       tracker: tracker, proxy: proxy, viewport: outer.size.height))
             }
         }
@@ -199,7 +202,7 @@ extension ItemView {
                             .frame(maxWidth: .infinity)
                         }
                         .coordinateSpace(name: "reader")
-                        .modifier(ReaderPlace(copy: reading.copy, start: readingStart, jumpTo: $jumpTo,
+                        .modifier(ReaderPlace(copy: reading.copy, start: readingStart, jumpTo: $jumpTo, spot: $readSpot,
                                               tracker: tracker, proxy: proxy, viewport: outer.size.height))
                     }
                 }
@@ -299,6 +302,19 @@ extension ItemView {
                         .background(GeometryReader { g in
                             Color.clear.preference(key: BlockFramesKey.self, value: [row.index: g.frame(in: .named("reader"))])
                         })
+                        .overlay(alignment: .topLeading) {
+                            // The exact spot inside the block to come back to (round 2, finding 8).
+                            if let spot = readSpot, spot.block == row.index, spot.fraction > 0.001 {
+                                GeometryReader { g in
+                                    VStack(spacing: 0) {
+                                        Color.clear.frame(width: 1, height: g.size.height * spot.fraction)
+                                        Color.clear.frame(width: 1, height: 1).id(ReadRowItem.spotID)
+                                    }
+                                }
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                            }
+                        }
                 }
             }
             .textSelection(.enabled)
@@ -378,11 +394,12 @@ extension ItemView {
     func loadReadingIfNeeded() async {
         guard let v = item, v.kind.isReading else { return }
         if reading.copy != nil { return }
+        let began = Date()
         reading = .loading(ReadingLoad.making)
         // The other device's newest place first, so the text opens there (finding 2).
-        await store.refreshReadingPosition(v.id)
+        await store.refreshReadingPosition(v.id) { reading = .loading($0) }
         readingStart = store.readAt[v.id]
-        reading = await store.loadReading(v) { reading = .loading($0) }
+        reading = await store.loadReading(v, began: began) { reading = .loading($0) }
     }
 
     /// "Make a new copy": the page is read again and replaces the copy. He
@@ -391,14 +408,20 @@ extension ItemView {
     func makeNewCopy(_ v: Video) async {
         guard let old = reading.copy else { return }
         keepReadingPosition()
+        // The old copy waits aside: a new copy can turn out to be a consent wall.
+        store.keepSpareCopy(old)
         reading = .loading("Making a new copy of the page…")
         let made = await store.loadReading(v, fresh: true)
         if case .trouble(let why) = made {
+            store.dropSpareCopy(old.id)
             reading = .ready(old)
             store.say("The old copy stays. " + why)
         } else {
             reading = made
-            store.say("New copy made")
+            store.say("New copy made", undo: { [store] in
+                store.restoreCopy(old)
+                reading = .ready(old)
+            })
         }
     }
 
@@ -416,7 +439,15 @@ struct ReadRowItem: Identifiable {
     let block: ReadBlock
     var id: String { ReadRowItem.id(index) }
     static func id(_ i: Int) -> String { "rb-\(i)" }
+    /// The invisible dot at the exact spot inside a block (see `ReadSpot`).
+    static let spotID = "rb-spot"
     static func rows(_ c: ReadingCopy) -> [ReadRowItem] { c.blocks.enumerated().map { ReadRowItem(index: $0.offset, block: $0.element) } }
+}
+
+/// A place as "this block, this far down it" — where the invisible dot goes.
+struct ReadSpot: Equatable {
+    let block: Int
+    let fraction: Double
 }
 
 /// Comes back to where he left off once the text is laid out (not after a
@@ -427,6 +458,7 @@ private struct ReaderPlace: ViewModifier {
     /// His saved place when the page opened.
     let start: Double?
     @Binding var jumpTo: Double?
+    @Binding var spot: ReadSpot?
     let tracker: ReadTracker
     let proxy: ScrollViewProxy
     let viewport: CGFloat
@@ -444,9 +476,10 @@ private struct ReaderPlace: ViewModifier {
             }
             .onChange(of: jumpTo) { _, j in
                 guard let j, let copy else { return }
-                let i = copy.block(at: j)
+                let m = copy.measure
+                let i = m.block(at: j), f = m.fraction(at: j)
                 tracker.putBack(at: j, block: i, when: Date())
-                withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo(ReadRowItem.id(i), anchor: .top) }
+                go(to: i, fraction: f, animated: true)
                 jumpTo = nil
             }
     }
@@ -458,9 +491,28 @@ private struct ReaderPlace: ViewModifier {
         let when = tracker.moved ? tracker.movedAt : .distantPast
         tracker.use(copy)
         guard s > 0.01 else { tracker.fresh(); return }
-        let i = copy.block(at: s)
+        let m = copy.measure
+        let i = m.block(at: s), f = m.fraction(at: s)
         tracker.putBack(at: s, block: i, when: when)
-        DispatchQueue.main.async { proxy.scrollTo(ReadRowItem.id(i), anchor: .top) }
+        go(to: i, fraction: f, animated: false)
+    }
+
+    /// To the top of block `i`, then down by `fraction` of its height — so the
+    /// place does not creep back to the block's top each time (round 2, finding 8).
+    private func go(to i: Int, fraction f: Double, animated: Bool) {
+        spot = ReadSpot(block: i, fraction: f)
+        DispatchQueue.main.async {
+            if animated {
+                withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo(ReadRowItem.id(i), anchor: .top) }
+            } else {
+                proxy.scrollTo(ReadRowItem.id(i), anchor: .top)
+            }
+            guard f > 0.001 else { return }
+            // The block is laid out now; its dot is there to go to.
+            DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.35 : 0.05)) {
+                proxy.scrollTo(ReadRowItem.spotID, anchor: .top)
+            }
+        }
     }
 }
 

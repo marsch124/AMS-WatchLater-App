@@ -46,43 +46,50 @@ public struct ReadingCopy: Codable, Equatable, Sendable {
     // iPhone and on the Mac, whose lines are much longer; the saved place, the
     // way back to it, a mark's "at 40 %" and a jump to a mark all use it.
 
+    public var measure: TextMeasure { TextMeasure(self) }
     /// Each block's share of all the letters (adds up to 1).
-    public var shares: [Double] {
-        let lengths = blocks.map { Double(max(1, $0.text.count)) }
-        let total = max(1, lengths.reduce(0, +))
-        return lengths.map { $0 / total }
-    }
-
+    public var shares: [Double] { measure.shares }
     /// Where each block starts, as a share of all the letters (0 … 1).
-    public var starts: [Double] {
+    public var starts: [Double] { measure.starts }
+    /// The block to show at the top for a place (0 … 1).
+    public func block(at position: Double) -> Int { measure.block(at: position) }
+    /// The place with block `i` at the top of the screen, `fraction` of it above the top.
+    public func place(block i: Int, fraction: Double) -> Double { measure.place(block: i, fraction: fraction) }
+    /// How far into its block a place is (0 … 1).
+    public func fraction(at position: Double) -> Double { measure.fraction(at: position) }
+}
+
+/// The letters of one copy, counted once (a scroll asks many times a second).
+public struct TextMeasure: Equatable, Sendable {
+    public let starts: [Double]
+    public let shares: [Double]
+
+    public init(_ copy: ReadingCopy) {
+        let lengths = copy.blocks.map { Double(max(1, $0.text.count)) }
+        let total = max(1, lengths.reduce(0, +))
+        shares = lengths.map { $0 / total }
         var out: [Double] = []
         var run = 0.0
         for s in shares { out.append(run); run += s }
-        return out
+        starts = out
     }
 
-    /// The block to show at the top for a place (0 … 1).
     public func block(at position: Double) -> Int {
-        let s = starts
-        guard !s.isEmpty else { return 0 }
+        guard !starts.isEmpty else { return 0 }
         let p = min(max(position, 0), 1)
-        return s.lastIndex(where: { $0 <= p + 0.000_1 }) ?? 0
+        return starts.lastIndex(where: { $0 <= p + 0.000_1 }) ?? 0
     }
 
-    /// The place with block `i` at the top of the screen, `fraction` (0 … 1) of
-    /// it already above the top.
     public func place(block i: Int, fraction: Double) -> Double {
-        let st = starts, sh = shares
-        guard !st.isEmpty else { return 0 }
-        let k = min(max(i, 0), st.count - 1)
-        return min(max(st[k] + sh[k] * min(max(fraction, 0), 1), 0), 1)
+        guard !starts.isEmpty else { return 0 }
+        let k = min(max(i, 0), starts.count - 1)
+        return min(max(starts[k] + shares[k] * min(max(fraction, 0), 1), 0), 1)
     }
 
-    /// How far into its block a place is (0 … 1) — the other half of `block(at:)`.
     public func fraction(at position: Double) -> Double {
-        let i = block(at: position), sh = shares
-        guard i < sh.count, sh[i] > 0 else { return 0 }
-        return min(max((min(max(position, 0), 1) - starts[i]) / sh[i], 0), 1)
+        let i = block(at: position)
+        guard i < shares.count, shares[i] > 0 else { return 0 }
+        return min(max((min(max(position, 0), 1) - starts[i]) / shares[i], 0), 1)
     }
 }
 
@@ -93,6 +100,11 @@ public struct ReadingPosition: Codable, Equatable, Sendable {
     public var at: Double
     public var savedAt: Date
     public init(at: Double, savedAt: Date = Date()) { self.at = at; self.savedAt = savedAt }
+
+    /// Two devices wrote at once: the later place wins.
+    public static func merged(_ all: [ReadingPosition]) -> ReadingPosition? {
+        all.max { $0.savedAt < $1.savedAt }
+    }
 }
 
 public extension Mark {
@@ -119,6 +131,7 @@ public struct ReadingShelf: Sendable {
     func copyURL(_ id: String) -> URL { folder.appendingPathComponent("\(id).json") }
     func posURL(_ id: String) -> URL { folder.appendingPathComponent("\(id).pos.json") }
     func marksURL(_ id: String) -> URL { folder.appendingPathComponent("\(id).marks.json") }
+    func spareURL(_ id: String) -> URL { folder.appendingPathComponent("\(id).prev.json") }
 
     // MARK: Coordinated files
 
@@ -130,14 +143,42 @@ public struct ReadingShelf: Sendable {
     }
 
     /// `make` sees what is on file now and returns what to write (nil: leave it).
+    /// Call it off the main thread. A file that is only in iCloud is never
+    /// waited for: `make` sees nothing and the file is replaced — if the other
+    /// device's version differs, iCloud keeps both and the next read merges them.
     private func save(_ url: URL, _ make: (Data?) -> Data?) {
         var err: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &err) { u in
-            if let d = make(try? Data(contentsOf: u)) {
-                try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? d.write(to: u, options: .atomic)
+        if CloudFile.state(url) == .here {
+            NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &err) { u in
+                if let d = make(try? Data(contentsOf: u)) { try? d.write(to: u, options: .atomic) }
             }
+        } else {
+            replace(url, make(nil))
         }
+    }
+
+    /// Writes without reading what is there.
+    private func replace(_ url: URL, _ data: Data?) {
+        guard let data else { return }
+        var err: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &err) { u in
+            try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: u, options: .atomic)
+        }
+    }
+
+    /// Two devices wrote at once and iCloud kept both: merge them into the file
+    /// with `merge`, and tell iCloud the conflict is settled.
+    private func settleConflicts<T>(_ url: URL, _ type: T.Type, merge: ([T]) -> T?) where T: Codable {
+        guard let conflicts = NSFileVersion.unresolvedConflictVersionsOfItem(at: url), !conflicts.isEmpty else { return }
+        var all: [T] = []
+        if let d = load(url), let t = try? JSONDecoder.watchLater.decode(T.self, from: d) { all.append(t) }
+        for v in conflicts {
+            if let d = try? Data(contentsOf: v.url), let t = try? JSONDecoder.watchLater.decode(T.self, from: d) { all.append(t) }
+        }
+        if let m = merge(all) { replace(url, try? JSONEncoder.watchLater.encode(m)) }
+        for v in conflicts { v.isResolved = true }
+        try? NSFileVersion.removeOtherVersionsOfItem(at: url)
     }
 
     private func delete(_ url: URL) {
@@ -158,10 +199,16 @@ public struct ReadingShelf: Sendable {
         return c
     }
 
+    /// Replaces the copy (off the main thread; the old one is never read first).
     public func write(_ c: ReadingCopy) {
-        guard let data = try? JSONEncoder.watchLater.encode(c) else { return }
-        save(copyURL(c.id)) { _ in data }
+        replace(copyURL(c.id), try? JSONEncoder.watchLater.encode(c))
     }
+
+    /// "Make a new copy": the old copy waits beside it, for Undo, until the next launch.
+    public func keepSpare(_ c: ReadingCopy) { replace(spareURL(c.id), try? JSONEncoder.watchLater.encode(c)) }
+    public func dropSpare(_ id: String) { delete(spareURL(id)) }
+    /// At launch: spares from earlier "Make a new copy" go.
+    public func dropAllSpares() { for (id, _) in files(ending: ".prev.json") { dropSpare(id) } }
 
     /// Is there a copy, and is it on this device yet?
     public func copyState(_ id: String) -> CloudState { CloudFile.state(copyURL(id)) }
@@ -176,14 +223,25 @@ public struct ReadingShelf: Sendable {
 
     public func position(_ id: String) -> ReadingPosition? {
         let u = posURL(id)
-        guard CloudFile.state(u) == .here, let data = load(u) else { return nil }
+        guard CloudFile.state(u) == .here else { return nil }
+        settleConflicts(u, ReadingPosition.self, merge: ReadingPosition.merged)
+        guard let data = load(u) else { return nil }
         return try? JSONDecoder.watchLater.decode(ReadingPosition.self, from: data)
     }
 
-    /// The newest place on file: asks iCloud for the other device's first
-    /// (waiting at most `seconds`), then reads it.
+    /// Is the place on this device, only in iCloud, or nowhere yet?
+    public func positionState(_ id: String) -> CloudState { CloudFile.state(posURL(id)) }
+
+    /// The newest place on file. On this device: read now (and iCloud asked
+    /// for a newer one, for next time). Only in iCloud: waited for, at most
+    /// `seconds`. Nowhere: nothing to wait for.
     public func freshPosition(_ id: String, seconds: Double = 2) async -> ReadingPosition? {
-        _ = await CloudFile.download(posURL(id), seconds: seconds)
+        let u = posURL(id)
+        switch CloudFile.state(u) {
+        case .none: return nil
+        case .here: try? FileManager.default.startDownloadingUbiquitousItem(at: u)
+        case .inCloud: _ = await CloudFile.download(u, seconds: seconds)
+        }
         return position(id)
     }
 
@@ -220,7 +278,9 @@ public struct ReadingShelf: Sendable {
     /// Mark id → its place, for one card.
     public func markPlaces(_ id: String) -> [String: Double] {
         let u = marksURL(id)
-        guard CloudFile.state(u) == .here, let data = load(u) else { return [:] }
+        guard CloudFile.state(u) == .here else { return [:] }
+        settleConflicts(u, [String: Double].self) { ReadingShelf.mergedMarks($0) }
+        guard let data = load(u) else { return [:] }
         return (try? JSONDecoder.watchLater.decode([String: Double].self, from: data)) ?? [:]
     }
 
@@ -230,6 +290,32 @@ public struct ReadingShelf: Sendable {
             all[mark] = min(max(at, 0), 1)
             return try? JSONEncoder.watchLater.encode(all)
         }
+    }
+
+    /// Two devices wrote at once: every mark's place is kept (the first
+    /// version's place wins for a mark in both).
+    public static func mergedMarks(_ all: [[String: Double]]) -> [String: Double] {
+        var out: [String: Double] = [:]
+        for m in all { out.merge(m) { mine, _ in mine } }
+        return out
+    }
+
+    /// What changed on the shelf since the last look: only files whose date
+    /// differs from `known` (file name → date) are read. Call it off the main thread.
+    public func scan(known: [String: Date]) -> ShelfScan {
+        var out = ShelfScan()
+        for (ending, isPlace) in [(".pos.json", true), (".marks.json", false)] {
+            for (id, u) in files(ending: ending) {
+                if CloudFile.state(u) == .inCloud { try? FileManager.default.startDownloadingUbiquitousItem(at: u); continue }
+                let date = (try? URL(fileURLWithPath: u.path).resourceValues(forKeys: [.contentModificationDateKey]))?
+                    .contentModificationDate ?? .distantPast
+                out.dates[u.lastPathComponent] = date
+                if known[u.lastPathComponent] == date { continue }
+                if isPlace { if let p = position(id) { out.positions[id] = p } }
+                else { let m = markPlaces(id); if !m.isEmpty { out.marks[id] = m } }
+            }
+        }
+        return out
     }
 
     /// Every card's mark places, by card id.
@@ -248,7 +334,7 @@ public struct ReadingShelf: Sendable {
     /// The card is finally gone (its tombstone has expired): its copy, place
     /// and mark places go with it.
     public func remove(_ id: String) {
-        for u in [copyURL(id), posURL(id), marksURL(id)] { delete(u) }
+        for u in [copyURL(id), posURL(id), marksURL(id), spareURL(id)] { delete(u) }
     }
 
     /// Card id → file, for every file with that ending — on this device or
@@ -264,6 +350,15 @@ public struct ReadingShelf: Sendable {
         }
         return out
     }
+}
+
+/// What a look at the shelf found: changed places and mark places, and every
+/// file's date, so the next look skips what did not change.
+public struct ShelfScan: Sendable {
+    public var positions: [String: ReadingPosition] = [:]
+    public var marks: [String: [String: Double]] = [:]
+    public var dates: [String: Date] = [:]
+    public init() {}
 }
 
 /// iCloud Drive's files: on this device yet, or only in iCloud — and fetching one.
@@ -296,7 +391,7 @@ public enum CloudFile {
                 if s == nil || s == .current || Date() >= until { return true }
             }
             if Date() >= until { return false }
-            try? await Task.sleep(nanoseconds: 200_000_000)
+            do { try await Task.sleep(nanoseconds: 200_000_000) } catch { return false }   // cancelled
         }
     }
 }
@@ -443,13 +538,14 @@ public enum Readability {
         /// Letters inside its paragraphs — how much of it is writing.
         var paragraphChars: Int { all { $0.name == "p" }.reduce(0) { $0 + $1.text.count } }
 
-        /// The same, counting boxes marked junk too — is this a wrapper?
+        /// The same, counting boxes that are junk only by name too (never
+        /// comments, menus or footers) — is this a wrapper?
         var rawParagraphLetters: Int {
             var n = 0
             var stack: [Node] = [self]
             while let x = stack.popLast() {
                 for c in x.children {
-                    guard case .node(let k) = c else { continue }
+                    guard case .node(let k) = c, !(k.isJunk && !k.softJunk) else { continue }
                     if k.name == "p" { n += k.text.count } else { stack.append(k) }
                 }
             }
@@ -514,9 +610,32 @@ public enum Readability {
                 }
             }
             if at < ns.length { stack.last!.children.append(.text(Readability.decode(ns.substring(from: at)))) }
-            // A wrapper named like junk around the whole article is not junk.
-            for n in soft where n.rawParagraphLetters > Readability.wrapperLetters { n.isJunk = false }
+            admitWrappers(root, soft)
             return root
+        }
+
+        /// A box named like junk is let back in only when it is the article's
+        /// wrapper: it holds most of the page's writing, or it holds (or is) the
+        /// part the article would be taken from. A "related" or "author" box
+        /// inside the article stays out (0.11 review round 2).
+        static func admitWrappers(_ root: Node, _ soft: [Node]) {
+            guard !soft.isEmpty else { return }
+            let total = root.rawParagraphLetters
+            var keep = Set<ObjectIdentifier>()
+            for n in soft {
+                let l = n.rawParagraphLetters
+                if l > Readability.wrapperLetters && l * 2 > total { keep.insert(ObjectIdentifier(n)) }
+            }
+            // Where would the article come from with every such box let in?
+            for n in soft { n.isJunk = false }
+            let best = Readability.pickMain(root)
+            for n in soft where !keep.contains(ObjectIdentifier(n)) { n.isJunk = true }
+            var up = best
+            while let n = up {
+                if n.softJunk { n.isJunk = false }
+                up = n.parent
+            }
+            for n in soft where keep.contains(ObjectIdentifier(n)) { n.isJunk = false }
         }
 
         static func attributes(_ s: String) -> [String: String] {

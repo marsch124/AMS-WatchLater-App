@@ -95,6 +95,25 @@ final class ReadingTests: XCTestCase {
         XCTAssertTrue(all.contains("8. The harbour"))
         XCTAssertFalse(all.contains("Teaser"), "a small sidebar stays junk")
         XCTAssertFalse(all.contains("I loved this piece"), "comments stay junk")
+
+        // A 600-letter "related" box inside the article is not a wrapper: it stays out.
+        let related = "<div class=\"related\">" + (1...6).map { "<p>Related \($0): another story about boats, harbours and the open sea, well worth a long look this weekend.</p>" }.joined() + "</div>"
+        let withRelated = "<html><body><article>\(body)\(related)</article></body></html>"
+        let kept = try XCTUnwrap(Readability.extract(withRelated, minWords: 60)).map(\.text).joined(separator: " ")
+        XCTAssertTrue(kept.contains("8. The harbour"))
+        XCTAssertFalse(kept.contains("Related 1"), "the related box is left out")
+    }
+
+    /// Round 2: two devices wrote at once — the later place wins, and every
+    /// mark's place is kept.
+    func testConflictVersionsMerge() {
+        let a = ReadingPosition(at: 0.2, savedAt: Date(timeIntervalSince1970: 1_000))
+        let b = ReadingPosition(at: 0.6, savedAt: Date(timeIntervalSince1970: 2_000))
+        XCTAssertEqual(ReadingPosition.merged([a, b]), b)
+        XCTAssertEqual(ReadingPosition.merged([b, a]), b)
+        XCTAssertNil(ReadingPosition.merged([]))
+        XCTAssertEqual(ReadingShelf.mergedMarks([["m1": 0.1, "m2": 0.5], ["m2": 0.9, "m3": 0.7]]),
+                       ["m1": 0.1, "m2": 0.5, "m3": 0.7])
     }
 
     /// Finding 8: the page's own character set — Swedish letters survive.

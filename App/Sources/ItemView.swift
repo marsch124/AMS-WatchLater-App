@@ -36,6 +36,8 @@ struct ItemView: View {
     @State var reading: ReadingLoad = .loading(ReadingLoad.making)
     /// His saved place when the page opened (fresh from iCloud).
     @State var readingStart: Double?
+    /// The exact spot inside a block the page goes back to.
+    @State var readSpot: ReadSpot?
     @State var tracker = ReadTracker()
     @State var jumpTo: Double?
     @State var keeping = false
